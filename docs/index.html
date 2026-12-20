@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      動かせるスクリプトと、読み込める先を決める（CSP）。sha256- は下のスクリプトの中身の値で、tests/files.test.mjs で
+      確かめる。connect-src は、URL のプログラムをどのサイトからでも読めるように広くしてある。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+        default-src 'self';
+        script-src 'self' 'wasm-unsafe-eval' 'sha256-YDBDVBpyUV4aJj5mObc3kdTk082O1HNLOD3h72scaOk=';
+        connect-src 'self' http: https:;
+        img-src 'self' blob:;
+        media-src blob:;
+        manifest-src 'self' data:;
+        object-src 'none';
+        base-uri 'none';
+        form-action 'self'
+      "
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="theme-color" content="#2b2e33" />
+    <meta
+      name="description"
+      content="SHARP PC-E500 シリーズのポケットコンピュータを、ブラウザで動かすエミュレータ。ROM を用意しなくても動きます。"
+      data-en-content="An emulator of the SHARP PC-E500 series pocket computers that runs in the browser. You need no ROM of your own."
+    />
+    <title data-en="PC-E500 Web Emulator PokeComE500Web">PC-E500 Web エミュレータ PokeComE500Web</title>
+    <script>
+      // 表示の言語を、URL の ?lang=、前に選んだ言語、ブラウザの言語の順に決める（日本語でなければ英語）。
+      // 初めから正しい言語で出すため、本文より先に動かす。続きは js/lang.js。
+      {
+        let saved = null;
+        try {
+          saved = localStorage.getItem("lang");
+        } catch {}
+        const asked = new URLSearchParams(location.search).get("lang");
+        const browser = /^ja\b/i.test(navigator.language) ? "ja" : "en";
+        document.documentElement.lang = [asked, saved].find(lang => lang === "ja" || lang === "en") ?? browser;
+        // 画面のテーマ色（黒・白）。続きは js/ui/helpwindow.js。
+        try {
+          document.documentElement.dataset.theme = localStorage.getItem("theme") === "light" ? "light" : "dark";
+        } catch {}
+      }
+    </script>
+    <link rel="stylesheet" href="css/style.css" />
+    <!-- スクリプトのファイルを、import をたどる前にまとめて読み始める（一覧は tests/files.test.mjs で確かめる） -->
+    <link rel="modulepreload" href="e500core.js" />
+    <link rel="modulepreload" href="js/afterimage.js" />
+    <link rel="modulepreload" href="js/audio.js" />
+    <link rel="modulepreload" href="js/basicram.js" />
+    <link rel="modulepreload" href="js/basicsource.js" />
+    <link rel="modulepreload" href="js/basictext.js" />
+    <link rel="modulepreload" href="js/bin.js" />
+    <link rel="modulepreload" href="js/bindings.js" />
+    <link rel="modulepreload" href="js/builtin/basic.js" />
+    <link rel="modulepreload" href="js/builtin/blocks.js" />
+    <link rel="modulepreload" href="js/builtin/bytes.js" />
+    <link rel="modulepreload" href="js/builtin/calc.js" />
+    <link rel="modulepreload" href="js/builtin/console.js" />
+    <link rel="modulepreload" href="js/builtin/cpu.js" />
+    <link rel="modulepreload" href="js/builtin/drawing.js" />
+    <link rel="modulepreload" href="js/builtin/editor.js" />
+    <link rel="modulepreload" href="js/builtin/errors.js" />
+    <link rel="modulepreload" href="js/builtin/expr.js" />
+    <link rel="modulepreload" href="js/builtin/fcs.js" />
+    <link rel="modulepreload" href="js/builtin/files.js" />
+    <link rel="modulepreload" href="js/builtin/filestatements.js" />
+    <link rel="modulepreload" href="js/builtin/image.js" />
+    <link rel="modulepreload" href="js/builtin/iocs.js" />
+    <link rel="modulepreload" href="js/builtin/keys.js" />
+    <link rel="modulepreload" href="js/builtin/listview.js" />
+    <link rel="modulepreload" href="js/builtin/machine.js" />
+    <link rel="modulepreload" href="js/builtin/math.js" />
+    <link rel="modulepreload" href="js/builtin/num.js" />
+    <link rel="modulepreload" href="js/builtin/print.js" />
+    <link rel="modulepreload" href="js/builtin/program.js" />
+    <link rel="modulepreload" href="js/builtin/screen.js" />
+    <link rel="modulepreload" href="js/builtin/statements.js" />
+    <link rel="modulepreload" href="js/builtin/system.js" />
+    <link rel="modulepreload" href="js/builtin/tables.js" />
+    <link rel="modulepreload" href="js/builtin/tokenizer.js" />
+    <link rel="modulepreload" href="js/builtin/vars.js" />
+    <link rel="modulepreload" href="js/casedraw.js" />
+    <link rel="modulepreload" href="js/core.js" />
+    <link rel="modulepreload" href="js/disk.js" />
+    <link rel="modulepreload" href="js/gamepad.js" />
+    <link rel="modulepreload" href="js/keyboard.js" />
+    <link rel="modulepreload" href="js/lang.js" />
+    <link rel="modulepreload" href="js/layout.js" />
+    <link rel="modulepreload" href="js/lcd.js" />
+    <link rel="modulepreload" href="js/loader.js" />
+    <link rel="modulepreload" href="js/qr.js" />
+    <link rel="modulepreload" href="js/recorder.js" />
+    <link rel="modulepreload" href="js/screen.js" />
+    <link rel="modulepreload" href="js/share.js" />
+    <link rel="modulepreload" href="js/store.js" />
+    <link rel="modulepreload" href="js/ui/controls.js" />
+    <link rel="modulepreload" href="js/ui/diskwindow.js" />
+    <link rel="modulepreload" href="js/ui/dom.js" />
+    <link rel="modulepreload" href="js/ui/fields.js" />
+    <link rel="modulepreload" href="js/ui/helpwindow.js" />
+    <link rel="modulepreload" href="js/ui/homescreen.js" />
+    <link rel="modulepreload" href="js/ui/keysettings.js" />
+    <link rel="modulepreload" href="js/ui/loadwindow.js" />
+    <link rel="modulepreload" href="js/ui/machine.js" />
+    <link rel="modulepreload" href="js/ui/mainloop.js" />
+    <link rel="modulepreload" href="js/ui/message.js" />
+    <link rel="modulepreload" href="js/ui/offline.js" />
+    <link rel="modulepreload" href="js/ui/programs.js" />
+    <link rel="modulepreload" href="js/ui/recordwindow.js" />
+    <link rel="modulepreload" href="js/ui/romwindow.js" />
+    <link rel="modulepreload" href="js/ui/savewindow.js" />
+    <link rel="modulepreload" href="js/ui/saving.js" />
+    <link rel="modulepreload" href="js/ui/sharewindow.js" />
+    <link rel="modulepreload" href="js/ui/toolbar.js" />
+    <link rel="modulepreload" href="js/ui/touchpad.js" />
+    <link rel="modulepreload" href="js/ui/urlprogram.js" />
+    <link rel="modulepreload" href="js/ui/view.js" />
+    <link rel="modulepreload" href="js/ui/volume.js" />
+    <link rel="modulepreload" href="js/ui/xwindow.js" />
+    <link rel="icon" href="favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PokeComE500" />
+  </head>
+  <body>
+    <!-- 何度か使う絵：共有（箱から上向きの矢印）と、残像（重なった四角） -->
+    <svg id="shapes" width="0" height="0" aria-hidden="true">
+      <symbol id="iconShare" viewBox="0 0 24 24">
+        <path d="M7.5 10h-3v11.5h15V10h-3M12 15.5v-13M8 6.5l4-4 4 4" />
+      </symbol>
+      <symbol id="iconAfterimage" viewBox="0 0 24 24">
+        <path d="M2.5 12.500v9h9" opacity="0.4" />
+        <path d="M7 8v9h9" opacity="0.7" />
+        <path d="M11.500 3.500h9v9h-9z" />
+      </symbol>
+    </svg>
+    <header id="bar">
+      <span class="title">PokeComE500<small>Web</small></span>
+      <button id="btnProgram" title="プログラムを読み込む（BAS・BIN）" data-en-title="Load a program (BAS, BIN)">
+        📂<span class="wide"> LOAD</span>
+      </button>
+      <button
+        id="btnSave"
+        title="プログラムを保存する（BASIC・機械語）"
+        data-en-title="Save a program (BASIC or machine code)"
+      >
+        💾<span class="wide"> SAVE</span>
+      </button>
+      <button id="btnPause">⏸</button>
+      <button id="btnSound" aria-expanded="false" aria-controls="volume">🔊</button>
+      <button id="btnRecord" hidden><span class="rec"></span><span id="recordTime"></span></button>
+      <button id="btnShare" title="URL・QR コードで共有" data-en-title="Share by URL or QR code">
+        <svg class="icon" aria-hidden="true"><use href="#iconShare" /></svg>
+      </button>
+      <button id="btnFull" hidden>⛶</button>
+      <select
+        id="viewMode"
+        title="表示（画面だけの表示は、画面をダブルクリック・ダブルタップしても戻せます）"
+        data-en-title="View (double-click or double-tap the screen to leave the screen-only view)"
+      >
+        <option value="auto" data-en="Auto">自動</option>
+        <option value="whole" data-en="Whole">全体</option>
+        <option value="split" data-en="Split">2段</option>
+        <option value="screen" data-en="Screen only">画面だけ</option>
+        <option value="game" data-en="Game">ゲーム</option>
+      </select>
+      <button
+        id="btnKeys"
+        title="キーの割り当て（キーボード・コントローラー）"
+        data-en-title="Key bindings (keyboard and controller)"
+      >
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M7.5 6.5h9a5 5 0 0 1 4.9 4l1 4.8a2.6 2.6 0 0 1-4.6 2.1L16 15H8l-1.800 2.400a2.600 2.600 0 0 1-4.600-2.100l1-4.800a5 5 0 0 1 4.900-4ZM8 8.800v4M6 10.800h4M15 12.200v.01M17.500 9.700v.01"
+          />
+        </svg>
+      </button>
+      <button id="btnReset" title="リセット（RAM は残る）" data-en-title="Reset (RAM is kept)">⟲</button>
+      <button id="btnRom" title="ROM を選ぶ" data-en-title="Choose the ROM">
+        <svg class="icon chip-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M2 7.500h20v9H2v-2.500a2 2 0 0 0 0-4zM6 7.500V4M10 7.500V4M14 7.500V4M18 7.500V4M6 16.500V20M10 16.500V20M14 16.500V20M18 16.500V20"
+          />
+        </svg>
+      </button>
+      <button id="btnAfterimage">
+        <svg class="icon" aria-hidden="true"><use href="#iconAfterimage" /></svg>
+      </button>
+      <button id="btnHelp" title="使い方" data-en-title="Help">？</button>
+    </header>
+    <!-- 音のボタンの下に出す音量の調整（js/ui/volume.js） -->
+    <div id="volume" role="group" aria-label="音量" data-en-aria-label="Volume" hidden>
+      <button id="volumeMute">🔊</button>
+      <input type="range" id="volumeRange" min="0" max="100" aria-label="音量" data-en-aria-label="Volume" />
+      <output id="volumeNow"></output>
+    </div>
+    <main id="stage">
+      <canvas
+        id="lcd"
+        aria-label="PC-E500 の画面とキーボード"
+        data-en-aria-label="The screen and keyboard of the PC-E500"
+      ></canvas>
+      <!-- 「ゲーム」の表示のボタン（js/ui/touchpad.js）。data-control はコントローラーのボタンの名前 -->
+      <div id="touchPad" hidden>
+        <div id="padCross" role="img" aria-label="十字キー" data-en-aria-label="D-pad">
+          <span data-control="Up">▲</span>
+          <span data-control="Left">◀</span>
+          <span data-control="Right">▶</span>
+          <span data-control="Down">▼</span>
+        </div>
+        <div id="padButtons" role="img" aria-label="A・B・X・Y のボタン" data-en-aria-label="A, B, X and Y buttons">
+          <span data-control="Y"><b>Y</b><small></small></span>
+          <span data-control="X"><b>X</b><small></small></span>
+          <span data-control="B"><b>B</b><small></small></span>
+          <span data-control="A"><b>A</b><small></small></span>
+        </div>
+      </div>
+    </main>
+    <div id="status" role="status"><span lang="ja">読み込んでいます…</span><span lang="en">Loading…</span></div>
+    <div id="update" role="status" hidden>
+      <span lang="ja">新しい版があります。</span><span lang="en">A new version is ready.</span>
+      <button id="updateNow" class="primary"><span lang="ja">更新</span><span lang="en">Update</span></button>
+      <button id="updateLater"><span lang="ja">あとで</span><span lang="en">Later</span></button>
+    </div>
+
+    <dialog id="dlgProgram">
+      <form method="dialog">
+        <h2><span lang="ja">プログラムを読み込む</span><span lang="en">Load a program</span></h2>
+        <div id="progAgain" hidden>
+          <p>
+            <span lang="ja">RAM のプログラムをもう一度実行</span><span lang="en">Run the program in RAM again</span>
+          </p>
+          <p class="again">
+            <button id="againBasic" type="button">BASIC (RUN)</button>
+            <button id="againCall" type="button">
+              <span lang="ja">機械語 (CALL)</span><span lang="en">Machine code (CALL)</span>
+            </button>
+            <label
+              >&amp;H
+              <input
+                id="againAddress"
+                class="hex"
+                size="6"
+                spellcheck="false"
+                autocomplete="off"
+                aria-label="CALL する番地"
+                data-en-aria-label="CALL address"
+            /></label>
+          </p>
+          <p id="againMsg" class="small"></p>
+        </div>
+        <p>
+          <label
+            ><span lang="ja">ファイル（.BAS ・ .BIN）</span><span lang="en">File (.BAS or .BIN)</span><br /><input
+              type="file"
+              id="progFile"
+              accept=".bas,.BAS,.bin,.BIN,.txt"
+          /></label>
+        </p>
+        <p>
+          <label
+            ><span lang="ja">または URL</span><span lang="en">or URL</span><br /><input
+              type="url"
+              id="progUrl"
+              placeholder="https://raw.githubusercontent.com/…/GAME.BIN"
+              spellcheck="false"
+              autocomplete="off"
+          /></label>
+        </p>
+        <p>
+          <label
+            ><span lang="ja">または BASIC のソースを貼り付け</span><span lang="en">or paste BASIC source</span
+            ><br /><textarea
+              id="progSource"
+              rows="6"
+              spellcheck="false"
+              placeholder='10 PRINT "HELLO"&#10;20 GOTO 10'
+            ></textarea>
+          </label>
+        </p>
+        <p>
+          <label
+            ><input type="checkbox" id="progRun" checked /> <span lang="ja">読み込んだら実行する</span
+            ><span lang="en">Run it after loading</span></label
+          >
+        </p>
+        <p class="small" lang="ja">
+          BIN は SAVE M の形です。URL は GitHub などのファイルを読めます（Google ドライブや Dropbox
+          の共有リンクは読めません）。
+        </p>
+        <p class="small" lang="en">
+          A BIN is in the form of SAVE M. URLs of files on GitHub work; shared links of Google Drive and Dropbox do not.
+        </p>
+        <p class="small">
+          <span lang="ja">本体の SAVE で保存したファイル：</span
+          ><span lang="en">Files saved with SAVE on the machine:</span>
+          <button id="progDisk" type="button">
+            <span lang="ja">ディスクの中身</span><span lang="en">Disk contents</span>
+          </button>
+        </p>
+        <div class="buttons">
+          <button id="progLink" type="button" class="link">
+            <span lang="ja">ソースの URL・QR を作る</span><span lang="en">Make a URL and QR code of the source</span>
+          </button>
+          <button id="progCancel" type="button"><span lang="ja">やめる</span><span lang="en">Cancel</span></button>
+          <button id="progLoad" class="primary"><span lang="ja">読み込む</span><span lang="en">Load</span></button>
+        </div>
+        <p id="progLinkOut" class="small url"></p>
+      </form>
+    </dialog>
+
+    <dialog id="dlgSave">
+      <form method="dialog">
+        <h2><span lang="ja">プログラムを保存する</span><span lang="en">Save a program</span></h2>
+        <div class="choices">
+          <label
+            ><input type="radio" name="saveWhat" value="basic" checked />
+            <span lang="ja">RAM にある BASIC のプログラム</span><span lang="en">The BASIC program in RAM</span
+            ><span id="saveBasicNow"></span
+          ></label>
+          <div class="fields" id="saveBasicFields">
+            <label
+              ><input type="radio" name="saveForm" value="tokens" checked />
+              <span lang="ja">本体の形（元のまま残る）</span
+              ><span lang="en">The machine's form (nothing is lost)</span></label
+            >
+            <label
+              ><input type="radio" name="saveForm" value="text" /> <span lang="ja">テキスト（PC で編集できる）</span
+              ><span lang="en">Text (can be edited on a PC)</span></label
+            >
+          </div>
+          <label
+            ><input type="radio" name="saveWhat" value="bin" />
+            <span lang="ja">機械語（メモリの範囲を BIN にする）</span
+            ><span lang="en">Machine code (a range of memory, as a BIN)</span></label
+          >
+          <div class="fields" id="saveBinFields">
+            <label
+              ><span lang="ja">始まりの番地（16 進）</span><span lang="en">Start address (hex)</span
+              ><input id="saveStart" class="hex" maxlength="7" spellcheck="false" autocomplete="off"
+            /></label>
+            <label
+              ><span lang="ja">終わりの番地（16 進）</span><span lang="en">End address (hex)</span
+              ><input id="saveEnd" class="hex" maxlength="7" spellcheck="false" autocomplete="off"
+            /></label>
+            <label
+              ><span lang="ja">CALL する番地（16 進、空欄も可）</span><span lang="en">CALL address (hex, optional)</span
+              ><input id="saveExec" class="hex" maxlength="7" spellcheck="false" autocomplete="off"
+            /></label>
+            <span id="saveFrom" class="small"></span>
+          </div>
+        </div>
+        <p>
+          <label
+            ><span lang="ja">ファイルの名前</span><span lang="en">File name</span
+            ><input id="saveName" class="hex" maxlength="32" spellcheck="false" autocomplete="off" /></label
+          ><span id="saveExtension">.BAS</span>
+        </p>
+        <p id="saveMsg" class="notice" role="status"></p>
+        <p class="small">
+          <span lang="ja">本体の SAVE で保存したファイル：</span
+          ><span lang="en">Files saved with SAVE on the machine:</span>
+          <button id="saveDisk" type="button">
+            <span lang="ja">ディスクの中身</span><span lang="en">Disk contents</span>
+          </button>
+        </p>
+        <div class="buttons">
+          <button id="saveCancel" type="button"><span lang="ja">やめる</span><span lang="en">Cancel</span></button>
+          <button id="saveFile" class="primary"><span lang="ja">保存</span><span lang="en">Save</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgDisk">
+      <form method="dialog">
+        <h2><span lang="ja">ポケットディスク（X:）</span><span lang="en">Pocket disk (X:)</span></h2>
+        <p lang="ja">本体の <b>SAVE "X:名前"</b> で保存し、<b>LOAD "X:名前"</b> で読み込みます。</p>
+        <p lang="en"><b>SAVE "X:NAME"</b> saves a file here and <b>LOAD "X:NAME"</b> reads it back.</p>
+        <table class="disk">
+          <tbody id="diskFiles"></tbody>
+        </table>
+        <p id="diskEmpty"><span lang="ja">まだファイルがありません。</span><span lang="en">No files yet.</span></p>
+        <p id="diskTemporary" class="small">
+          <span lang="ja">URL のプログラムで開いているので、ここでの変更は保存しません。</span
+          ><span lang="en">This page was opened with a program in the URL, so changes here are not kept.</span>
+        </p>
+        <div class="buttons">
+          <button id="diskClose" class="primary"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgShare">
+      <form method="dialog">
+        <h2><span lang="ja">URL・QR コードで共有</span><span lang="en">Share by URL or QR code</span></h2>
+        <p>
+          <span lang="ja">開くとすぐにプログラムが動く URL を作ります。</span
+          ><span lang="en">Makes a URL that runs a program when it is opened.</span>
+        </p>
+        <div id="shareWhat" class="choices"></div>
+        <p class="checks">
+          <label
+            ><input type="checkbox" id="shareRun" checked /> <span lang="ja">読み込んだら実行する</span
+            ><span lang="en">Run it after loading</span></label
+          >
+          <label
+            ><span lang="ja">開いたときの表示</span><span lang="en">View when opened</span>
+            <select id="shareView">
+              <option value="whole" data-en="Whole">全体</option>
+              <option value="split" data-en="Split">2段</option>
+              <option value="screen" data-en="Screen only">画面だけ</option>
+              <option value="game" data-en="Game">ゲーム</option>
+            </select></label
+          >
+        </p>
+        <div class="fields">
+          <label
+            ><span lang="ja">CALL する番地（16 進）</span><span lang="en">CALL address (hex)</span
+            ><input id="shareCall" class="hex" maxlength="7" spellcheck="false" autocomplete="off"
+          /></label>
+          <span id="shareCallNote" class="small"></span>
+          <label
+            ><input type="checkbox" id="shareReserve" /> <span lang="ja">機械語エリアを確保する</span
+            ><span lang="en">Reserve a machine-code area</span></label
+          >
+          <label
+            ><input id="shareReserveSize" class="hex" maxlength="7" spellcheck="false" autocomplete="off" />
+            <span lang="ja">h バイト（16 進。0 で返す）</span
+            ><span lang="en">h bytes (hex; 0 gives it back)</span></label
+          >
+          <span id="shareAreaNow" class="small"></span>
+        </div>
+        <textarea id="shareUrl" rows="3" readonly spellcheck="false"></textarea>
+        <p id="shareInfo" class="small"></p>
+        <div class="buttons">
+          <button id="shareCopy" class="primary">
+            <span lang="ja">URL をコピー</span><span lang="en">Copy URL</span>
+          </button>
+          <button id="shareShort"><span lang="ja">短縮 URL を作る</span><span lang="en">Make short URL</span></button>
+          <button id="shareX"><span lang="ja">X で共有</span><span lang="en">Share on X</span></button>
+          <button id="shareSend" hidden>
+            <span lang="ja">ほかのアプリで送る</span><span lang="en">Send with another app</span>
+          </button>
+        </div>
+        <p class="small" lang="ja">
+          「短縮 URL を作る」と「X で共有」では、URL を外部の短縮サービス <b>is.gd</b> に送ります。
+        </p>
+        <p class="small" lang="en">
+          "Make short URL" and "Share on X" send the URL to <b>is.gd</b>, an outside service.
+        </p>
+        <p class="small" id="shareXNote"></p>
+        <p id="shareMsg" class="small"></p>
+        <div class="qr">
+          <canvas
+            id="shareQr"
+            width="1"
+            height="1"
+            aria-label="URL の QR コード"
+            data-en-aria-label="QR code of the URL"
+          ></canvas>
+        </div>
+        <p id="shareQrNote" class="small center"></p>
+        <div class="buttons">
+          <button id="shareClose"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgX">
+      <form method="dialog">
+        <h2><span lang="ja">X に投稿する</span><span lang="en">Post on X</span></h2>
+        <img
+          id="xImage"
+          alt="投稿に付ける、本体の画面と QR コードの画像"
+          data-en-alt="The picture for the post: the screen and the QR code"
+        />
+        <ol class="steps">
+          <li lang="ja">下のボタンで、この画像をコピーして X を開く。</li>
+          <li lang="en">Press the button below to copy this picture and open X.</li>
+          <li lang="ja">X の文の欄で <kbd class="pasteKey">Ctrl+V</kbd> を押して貼り付ける。</li>
+          <li lang="en">Press <kbd class="pasteKey">Ctrl+V</kbd> in the text box on X.</li>
+        </ol>
+        <p id="xMsg" class="notice" role="status"></p>
+        <div class="buttons">
+          <button id="xClose"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+          <button id="xOpen" class="primary">
+            <span lang="ja">画像をコピーして X を開く</span><span lang="en">Copy the picture and open X</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgHome">
+      <form method="dialog">
+        <h2><span lang="ja">アドレス欄のない画面で使う</span><span lang="en">Use it without the address bar</span></h2>
+        <p lang="ja">iPhone では、ホーム画面に作ったアイコンから開くと、アドレス欄が消えます。</p>
+        <p lang="en">
+          On the iPhone, the address bar is gone when you open the emulator from an icon on the Home Screen.
+        </p>
+        <ol class="steps">
+          <li lang="ja">
+            ブラウザの共有ボタン（<svg class="icon" aria-hidden="true"><use href="#iconShare" /></svg>）を押す。
+          </li>
+          <li lang="en">
+            Tap the Share button of the browser (<svg class="icon" aria-hidden="true"><use href="#iconShare" /></svg>).
+          </li>
+          <li lang="ja">「ホーム画面に追加」を選ぶ（「その他」の中にあることもある）。</li>
+          <li lang="en">Choose "Add to Home Screen" (it may be under "More").</li>
+          <li lang="ja">できたアイコンから開く。</li>
+          <li lang="en">Open the new icon.</li>
+        </ol>
+        <p id="homeProgram" class="notice"></p>
+        <p class="small" lang="ja">いまの ROM と RAM の中身は、アイコンの側に引き継がれません。</p>
+        <p class="small" lang="en">The ROM and RAM in use now are not carried over to the icon.</p>
+        <div class="buttons">
+          <button id="homeWithProgram" hidden>
+            <span lang="ja">プログラム付きで開き直す</span><span lang="en">Reopen with the program</span>
+          </button>
+          <button id="homeClose" class="primary"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgKeys">
+      <form method="dialog">
+        <h2><span lang="ja">キーの割り当て</span><span lang="en">Key bindings</span></h2>
+        <div class="tabs" role="tablist">
+          <button type="button" id="tabKeys" role="tab" aria-controls="panelKeys">
+            <span lang="ja">PC のキーボード</span><span lang="en">PC keyboard</span>
+          </button>
+          <button type="button" id="tabPad" role="tab" aria-controls="panelPad">
+            <span lang="ja">コントローラー</span><span lang="en">Controller</span>
+          </button>
+        </div>
+        <div id="panelKeys" role="tabpanel" aria-labelledby="tabKeys">
+          <p class="small" lang="ja">PC にないキーの割り当てです。「＋」のあとにキーを押すと足せ、✕ の札で外せます。</p>
+          <p class="small" lang="en">
+            Keys that a PC does not have. Press ＋ and then a key to add one, or a label with ✕ to remove it.
+          </p>
+        </div>
+        <div id="panelPad" role="tabpanel" aria-labelledby="tabPad">
+          <p>
+            <label
+              ><input type="checkbox" id="padUse" /> <span lang="ja">コントローラーを使う</span
+              ><span lang="en">Use the controller</span></label
+            >
+          </p>
+          <p id="padName" class="small"></p>
+          <p>
+            <span lang="ja">十字キーと左スティック：</span><span lang="en">D-pad and left stick:</span>
+            <button type="button" id="padNumeric">
+              <span lang="ja">テンキー 2・4・6・8</span><span lang="en">Number keys 2, 4, 6, 8</span>
+            </button>
+            <button type="button" id="padCursor">
+              <span lang="ja">カーソルキー</span><span lang="en">Cursor keys</span>
+            </button>
+          </p>
+        </div>
+        <p id="keyMsg" class="notice" role="status"></p>
+        <div class="bindings">
+          <table id="keyTable">
+            <thead>
+              <tr>
+                <th><span lang="ja">本体のキー</span><span lang="en">Machine</span></th>
+                <th><span lang="ja">PC のキー</span><span lang="en">PC key</span></th>
+              </tr>
+            </thead>
+            <tbody id="keyRows"></tbody>
+          </table>
+          <table id="padTable">
+            <thead>
+              <tr>
+                <th><span lang="ja">ボタン</span><span lang="en">Button</span></th>
+                <th><span lang="ja">本体のキー</span><span lang="en">Machine key</span></th>
+              </tr>
+            </thead>
+            <tbody id="padRows"></tbody>
+          </table>
+        </div>
+        <div class="buttons">
+          <button type="button" id="keyDefaults">
+            <span lang="ja">初めの設定に戻す</span><span lang="en">Restore defaults</span>
+          </button>
+          <button type="button" id="keysClose" class="primary">
+            <span lang="ja">閉じる</span><span lang="en">Close</span>
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgRecord">
+      <form method="dialog">
+        <h2><span lang="ja">録画しました</span><span lang="en">Recorded</span></h2>
+        <video id="recordVideo" controls playsinline></video>
+        <p id="recordInfo" class="small"></p>
+        <p class="small" lang="ja">閉じると、この録画は消えます。</p>
+        <p class="small" lang="en">Closing this discards the recording.</p>
+        <div class="buttons">
+          <button type="button" id="recordClose"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+          <button type="button" id="recordShare" hidden>
+            <span lang="ja">ほかのアプリで送る</span><span lang="en">Send with another app</span>
+          </button>
+          <a id="recordSave" class="button primary"><span lang="ja">保存</span><span lang="en">Save</span></a>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgRom">
+      <form method="dialog">
+        <h2>ROM</h2>
+        <p lang="ja">ROM がなくても、BASIC や機械語のプログラムが動きます。</p>
+        <p lang="en">BASIC and machine-code programs run without a ROM.</p>
+        <p lang="ja">
+          手持ちの PC-E500 シリーズの ROM（256KB か 384KB）も使えます。選んだ ROM
+          は<b>この端末のブラウザの中だけ</b>に保存し、どこにも送りません。
+        </p>
+        <p lang="en">
+          You can also use your own ROM of the PC-E500 series (256KB or 384KB). It is kept
+          <b>only in the browser on this device</b> and is never sent anywhere.
+        </p>
+        <p>
+          <label
+            ><span lang="ja">自分の ROM を選ぶ</span><span lang="en">Choose your ROM</span><br /><input
+              type="file"
+              id="romFile"
+              accept=".rom,.ROM,.bin,.BIN"
+          /></label>
+        </p>
+        <p id="romNow" class="small"></p>
+        <p id="romOwnName" class="small"></p>
+        <p id="romMsg" class="small error"></p>
+        <div class="buttons">
+          <button id="romForget">
+            <span lang="ja">保存した ROM を消す</span><span lang="en">Delete the saved ROM</span>
+          </button>
+          <button id="romUseBuiltin">
+            <span lang="ja">ROM なしで始める</span><span lang="en">Start without a ROM</span>
+          </button>
+          <button id="romUseOwn">
+            <span lang="ja">保存した ROM で始める</span><span lang="en">Start with the saved ROM</span>
+          </button>
+          <button id="romClose" class="primary"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlgHelp">
+      <form method="dialog">
+        <h2><span lang="ja">使い方</span><span lang="en">Help</span></h2>
+        <p>
+          <label
+            >言語 / Language
+            <select id="langSelect">
+              <option value="ja">日本語</option>
+              <option value="en">English</option>
+            </select></label
+          >
+        </p>
+        <p>
+          <label
+            ><span lang="ja">画面のテーマ色</span><span lang="en">Colors</span>
+            <select id="themeSelect">
+              <option value="dark" data-en="Dark">黒</option>
+              <option value="light" data-en="Light">白</option>
+            </select></label
+          >
+        </p>
+        <p id="offlineReady" class="small" hidden>
+          <span lang="ja">オフラインでも使えます。</span><span lang="en">Works offline too.</span>
+        </p>
+        <h3><span lang="ja">キー</span><span lang="en">Keys</span></h3>
+        <p lang="ja">画面のキーか、PC のキーボードで打ちます。SHIFT と CTRL は、次のキーまで押したままになります。</p>
+        <p lang="en">Use the keys on the screen or the PC keyboard. SHIFT and CTRL stay down until the next key.</p>
+        <table>
+          <tr>
+            <th><span lang="ja">PC のキー</span><span lang="en">PC key</span></th>
+            <th><span lang="ja">本体のキー</span><span lang="en">Key of the machine</span></th>
+          </tr>
+          <tr>
+            <td>Esc</td>
+            <td>ON / BREAK</td>
+          </tr>
+          <tr>
+            <td>F1〜F5</td>
+            <td>PF1〜PF5</td>
+          </tr>
+          <tr>
+            <td>F6, F7, F8</td>
+            <td>MENU, BASIC, 2ndF</td>
+          </tr>
+          <tr>
+            <td>Backspace, Delete, Insert</td>
+            <td>BS, DEL, INS</td>
+          </tr>
+          <tr>
+            <td><span lang="ja">Ctrl＋文字</span><span lang="en">Ctrl+letter</span></td>
+            <td><span lang="ja">CTRL＋文字</span><span lang="en">CTRL+letter</span></td>
+          </tr>
+          <tr>
+            <td><span lang="ja">Ctrl＋V</span><span lang="en">Ctrl+V</span></td>
+            <td>
+              <span lang="ja">文字列をキー入力として送る</span><span lang="en">Types the text on the clipboard</span>
+            </td>
+          </tr>
+        </table>
+        <h3><span lang="ja">プログラムの保存</span><span lang="en">Saving a program</span></h3>
+        <p class="small" lang="ja">
+          「SAVE」で、BASIC のプログラムかメモリの範囲をファイルにします。「LOAD」で読み込めます。
+        </p>
+        <p class="small" lang="en">
+          "SAVE" downloads the BASIC program or a range of memory as a file. "LOAD" reads it again.
+        </p>
+        <p class="small" lang="ja">
+          本体で SAVE "TEST" と打つと、ポケットディスク（X:）に保存し、同時にダウンロードします。LOAD "TEST"
+          で読み込めます。
+        </p>
+        <p class="small" lang="en">
+          SAVE "TEST" on the machine saves to the pocket disk (X:) and downloads the file. LOAD "TEST" reads it back.
+        </p>
+        <h3><span lang="ja">表示</span><span lang="en">View</span></h3>
+        <p class="small" lang="ja">
+          右上で、全体・2
+          段・画面だけ・ゲームを切り替えます。「画面だけ」は、画面のダブルクリック（ダブルタップ）で戻ります。
+        </p>
+        <p class="small" lang="ja">
+          「ゲーム」は、画面の下に十字キーと 4
+          つのボタンを出します。押すキーは「キーの割り当て」のコントローラーで変えられます。
+        </p>
+        <p class="small" lang="en">
+          The list at the top right switches the view. Double-click or double-tap the screen to leave the screen-only
+          view.
+        </p>
+        <p class="small" lang="en">
+          "Game" puts a D-pad and four buttons under the screen. Change their keys in the key bindings, under
+          Controller.
+        </p>
+        <p class="small" lang="ja">
+          <svg class="icon" aria-hidden="true"><use href="#iconAfterimage" /></svg>
+          で、液晶のドットが実機のようにゆっくり消える残像を使います。もう一度押すとやめます。
+        </p>
+        <p class="small" lang="en">
+          <svg class="icon" aria-hidden="true"><use href="#iconAfterimage" /></svg> makes the dots of the LCD fade
+          slowly, like on the real machine. Press it again to turn this off.
+        </p>
+        <p class="small" lang="ja">⛶ で全画面にします。iPhone では、ホーム画面にアイコンを作る手順を出します。</p>
+        <p class="small" lang="en">
+          ⛶ switches to full screen. On the iPhone it shows how to put an icon on the Home Screen.
+        </p>
+        <h3><span lang="ja">録画</span><span lang="en">Recording</span></h3>
+        <p class="small" lang="ja">赤い丸で始め、もう一度押すと止まります（1280×720、10 分まで）。</p>
+        <p class="small" lang="en">Press the red circle to start, and again to stop (1280×720, up to 10 minutes).</p>
+        <h3><span lang="ja">保存</span><span lang="en">Saving</span></h3>
+        <p class="small" lang="ja">
+          RAM とポケットディスクの中身は、このブラウザに自動で保存します（URL のプログラムで開いたときは保存しません）。
+        </p>
+        <p class="small" lang="en">
+          RAM and the pocket disk are saved in this browser automatically (but not when a program from the URL is used).
+        </p>
+        <p lang="ja">
+          詳しい説明は
+          <a href="https://github.com/e500web/e500web.github.io" target="_blank" rel="noopener">GitHub</a> にあります。
+        </p>
+        <p lang="en">
+          See
+          <a href="https://github.com/e500web/e500web.github.io/blob/main/README_en.md" target="_blank" rel="noopener"
+            >GitHub</a
+          >
+          for the full guide.
+        </p>
+        <div class="buttons">
+          <button id="btnFresh">
+            <span lang="ja">本体を初期化する</span><span lang="en">Erase RAM and start afresh</span>
+          </button>
+          <button id="helpClose" class="primary"><span lang="ja">閉じる</span><span lang="en">Close</span></button>
+        </div>
+      </form>
+    </dialog>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

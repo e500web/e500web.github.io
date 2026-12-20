@@ -1,0 +1,716 @@
+/* 色の組。どちらにするかは <html data-theme>（使い方の画面で選ぶ）。本体の絵とキーの色は、どちらでも同じ。 */
+:root {
+  color-scheme: dark;
+  --bg: #1e2024;
+  --bar: #2b2e33; /* 上の帯とダイアログ */
+  --fg: #e8e9ec;
+  --dim: #a4a8b0;
+  --accent: #5ab8bc;
+  --button: #3a3e45;
+  --button-hover: #454a52;
+  --border: #4a4f57;
+  --line: #3a3e45;
+  --field: #1e2024;
+  --primary: #2f7f83;
+  --primary-border: #3a9a9f;
+  --on-primary: #e8e9ec;
+  --pressed: #2f7f83; /* キーの割り当てで、押しているキーの行 */
+  --chip: #b9bec7;
+  --chip-border: #5a606a;
+  --error: #f08c8c;
+  --code: #cde;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #dfe2e6;
+  --bar: #f8f9fa;
+  --fg: #1f2328;
+  --dim: #59606a;
+  --accent: #1b7074;
+  --button: #fff;
+  --button-hover: #e9ecef;
+  --border: #bcc2ca;
+  --line: #d8dce1;
+  --field: #fff;
+  --primary: #2a777b;
+  --primary-border: #226467;
+  --on-primary: #fff;
+  --pressed: #b5dfe1;
+  --chip: #59606a;
+  --chip-border: #a9b0ba;
+  --error: #b3261e;
+  --code: #1d4e79;
+}
+* {
+  box-sizing: border-box;
+}
+/* index.html は日本語と英語の両方を持つ。<html lang> でない方を隠す。 */
+html[lang="ja"] [lang="en"],
+html[lang="en"] [lang="ja"] {
+  display: none;
+}
+/* 何度か使う絵の元。場所を取らせない */
+#shapes {
+  position: absolute;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "Hiragino Sans",
+    "Noto Sans JP",
+    sans-serif;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--bar);
+  flex: none;
+  flex-wrap: wrap;
+}
+#bar .title {
+  font-weight: 700;
+  margin-right: auto;
+  letter-spacing: 0.02em;
+}
+#bar .title small {
+  color: var(--accent);
+  font-weight: 600;
+}
+button,
+select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--fg);
+  background: var(--button);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  cursor: pointer;
+  min-height: 32px;
+}
+a.button {
+  font-size: 14px;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  text-decoration: none;
+}
+button:hover,
+select:hover {
+  background: var(--button-hover);
+}
+button.primary,
+a.primary {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-color: var(--primary-border);
+}
+button.link {
+  background: none;
+  border: none;
+  color: var(--accent);
+  text-decoration: underline;
+  padding: 5px 0;
+  margin-right: auto;
+}
+.icon {
+  width: 1.2em;
+  height: 1.2em;
+  vertical-align: -0.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* ROM のボタン：IC（DIP）の形。足が多いので、線を細くする。 */
+.chip-icon {
+  stroke-width: 1.8;
+}
+/* 録画のボタン：赤い丸。録画中は赤い四角と時間。 */
+.rec {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #e5484d;
+  vertical-align: -1px;
+}
+#btnRecord {
+  white-space: nowrap;
+}
+.recording .rec {
+  border-radius: 2px;
+}
+.recording #recordTime {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+/* 音のボタンの下に出す音量の調整。場所は js/ui/volume.js が決める。 */
+#volume {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+#volume[hidden] {
+  display: none;
+}
+#volumeRange {
+  width: 150px;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+#volumeNow {
+  width: 1.9em;
+  font-size: 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
+}
+#lcd {
+  display: block;
+  touch-action: none;
+}
+/* 「ゲーム」の表示のボタン。大きさ --size は js/ui/view.js が決める。 */
+#touchPad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 max(12px, 3vw);
+  touch-action: none;
+}
+#touchPad[hidden] {
+  display: none;
+}
+#padCross,
+#padButtons {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  touch-action: none;
+  cursor: pointer;
+}
+#touchPad span {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+  color: #e8e9ec;
+  background: linear-gradient(#3d4148, #1c1f23);
+  border: 1px solid #0b0c0e;
+  box-shadow: 0 1px 0 #6a6f78;
+  pointer-events: none; /* 触れる範囲は、十字キーと 4 つのボタンのそれぞれ全体 */
+}
+#touchPad span.pressed {
+  background: #2f7f83;
+}
+/* 十字キー：3 等分した上下左右のます目。 */
+#padCross span {
+  width: 34%;
+  height: 34%;
+  font-size: calc(var(--size) * 0.13);
+  border-radius: 8px;
+}
+#padCross [data-control="Up"],
+#padCross [data-control="Down"] {
+  left: 33%;
+}
+#padCross [data-control="Left"],
+#padCross [data-control="Right"] {
+  top: 33%;
+}
+#padCross [data-control="Down"] {
+  bottom: 0;
+}
+#padCross [data-control="Right"] {
+  right: 0;
+}
+/* 4 つのボタン：コントローラーと同じ、ひし形の並び。 */
+#padButtons span {
+  width: 36%;
+  height: 36%;
+  border-radius: 50%;
+}
+#padButtons [data-control="Y"],
+#padButtons [data-control="A"] {
+  left: 32%;
+}
+#padButtons [data-control="X"],
+#padButtons [data-control="B"] {
+  top: 32%;
+}
+#padButtons [data-control="A"] {
+  bottom: 0;
+}
+#padButtons [data-control="B"] {
+  right: 0;
+}
+#touchPad b {
+  font-size: calc(var(--size) * 0.13);
+}
+#touchPad small {
+  font-size: max(9px, calc(var(--size) * 0.065));
+  white-space: nowrap;
+}
+/* 知らせる文。あるときだけ画面の下に重ねて出す（下のキーは押せる）。 */
+#status {
+  position: fixed;
+  left: 50%;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 6px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  background: var(--bar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  pointer-events: none;
+}
+#status[hidden] {
+  display: none;
+}
+#status.error {
+  color: var(--error);
+}
+/* 新しい版の知らせ。上の帯のすぐ下に重ねる。 */
+#update {
+  position: fixed;
+  left: 50%;
+  top: calc(58px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  font-size: 13px;
+  background: var(--bar);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#update[hidden] {
+  display: none;
+}
+dialog {
+  background: var(--bar);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  max-width: min(560px, 94vw);
+  width: 100%;
+  padding: 0;
+  -webkit-user-select: text;
+  user-select: text;
+}
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+dialog form {
+  padding: 16px 18px;
+  max-height: 86dvh;
+  overflow: auto;
+}
+dialog h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+dialog h3 {
+  margin: 16px 0 6px;
+  font-size: 15px;
+}
+dialog p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+dialog .small {
+  font-size: 12.5px;
+  color: var(--dim);
+}
+dialog .error {
+  color: var(--error);
+}
+dialog .url {
+  word-break: break-all;
+}
+dialog textarea {
+  width: 100%;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  background: var(--field);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+}
+dialog input[type="file"] {
+  margin-top: 4px;
+  max-width: 100%;
+}
+dialog input[type="url"] {
+  width: 100%;
+  margin-top: 4px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--field);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px;
+}
+dialog .choices label {
+  display: block;
+  margin: 4px 0;
+  line-height: 1.45;
+}
+dialog .checks label {
+  display: inline-block;
+  margin-right: 14px;
+}
+dialog .qr {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+dialog .qr canvas {
+  width: min(260px, 70vw);
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+dialog .qr canvas[hidden] {
+  display: none;
+}
+#recordVideo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 6px;
+}
+dialog .tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+dialog .tabs button {
+  flex: 1;
+}
+dialog .bindings {
+  max-height: 44dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+dialog .bindings td {
+  vertical-align: middle;
+}
+dialog .bindings table {
+  width: 100%;
+  table-layout: fixed;
+}
+dialog .bindings thead th:first-child {
+  width: 34%;
+}
+dialog .bindings thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bar);
+}
+dialog .bindings tbody th {
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--accent);
+}
+dialog .bindings tbody tr {
+  scroll-margin-top: 32px; /* 上に残る見出しの行に隠れないようにする */
+}
+dialog .bindings select {
+  width: calc(58% - 5px);
+  max-width: 11em;
+}
+dialog .bindings select.modifier {
+  width: 42%;
+  max-width: 6.5em;
+  margin-right: 5px;
+}
+dialog .bindings tr.pressed {
+  background: var(--pressed);
+}
+/* 本体のキー。実物のキーのように見せる。 */
+dialog .bindings kbd {
+  display: inline-block;
+  min-width: 44px;
+  padding: 3px 8px;
+  font:
+    bold 13px system-ui,
+    sans-serif;
+  text-align: center;
+  color: #fff;
+  background: linear-gradient(#34373d, #15171a);
+  border: 1px solid #0b0c0e;
+  border-radius: 4px;
+  box-shadow: 0 1px 0 #6a6f78;
+}
+/* PC のキーとコントローラーのボタンの札。 */
+dialog .bindings .chip,
+dialog .bindings .add {
+  display: inline-block;
+  min-height: 0;
+  margin: 2px 5px 2px 0;
+  padding: 3px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  border: 1px solid var(--chip-border);
+  border-radius: 5px;
+}
+dialog .bindings span.chip {
+  color: var(--chip);
+  border-style: dashed;
+}
+dialog .bindings .add {
+  color: var(--chip);
+  border-color: transparent;
+}
+dialog .bindings .add.primary {
+  color: var(--on-primary);
+}
+#xImage {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+}
+dialog .steps {
+  margin: 14px 0 0;
+  padding-left: 1.6em;
+  font-size: 16px;
+  line-height: 1.7;
+}
+dialog .steps kbd {
+  padding: 2px 8px;
+  font: inherit;
+  font-weight: bold;
+  color: var(--bar);
+  background: var(--fg);
+  border-radius: 5px;
+}
+dialog .notice {
+  min-height: 1.6em;
+  margin: 10px 0 0;
+  font-weight: bold;
+}
+dialog .center {
+  text-align: center;
+}
+dialog .fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px 10px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+/* LOAD の「もう一度実行」。 */
+#progAgain {
+  margin: 8px 0 12px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#progAgain .again {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#progAgain .hex {
+  width: 5em;
+  margin-left: 2px;
+}
+#againMsg:empty {
+  display: none;
+}
+dialog .fields label {
+  line-height: 1.6;
+}
+dialog input.hex {
+  width: 7.5em;
+  margin-left: 6px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  background: var(--field);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 6px;
+  text-transform: uppercase;
+}
+#saveName {
+  width: 14em;
+  text-transform: none;
+}
+dialog .choices .fields {
+  margin-left: 22px;
+}
+dialog .choices .fields:has(input:disabled) {
+  opacity: 0.5;
+}
+dialog .disk td {
+  vertical-align: middle;
+}
+dialog .disk td:last-child {
+  text-align: right;
+}
+dialog .disk button {
+  margin-left: 6px;
+}
+dialog input.hex:disabled {
+  opacity: 0.5;
+}
+dialog table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+dialog th,
+dialog td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+dialog a:not(.button) {
+  color: var(--accent);
+}
+dialog code {
+  font-size: 12.5px;
+  color: var(--code);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+@media (max-width: 1000px) {
+  #bar .wide {
+    display: none;
+  }
+  #bar {
+    gap: 4px;
+  }
+  button,
+  select {
+    padding: 4px 8px;
+  }
+}
+@media (max-width: 780px) {
+  #bar .title {
+    display: none;
+  }
+  #bar {
+    gap: 3px;
+    padding: 5px 6px;
+  }
+  button,
+  select {
+    padding: 4px 6px;
+  }
+  #viewMode {
+    margin-left: auto;
+  }
+}
+/* 幅の狭いスマホではキーの割り当てのボタンを出さない（横向きにすると出る）。 */
+@media (max-width: 570px) {
+  #btnKeys {
+    display: none;
+  }
+}
+/* ⛶ や録画の時間が増えても 1 行に収める（幅 360 の端末）。 */
+@media (max-width: 520px) {
+  #bar {
+    flex-wrap: nowrap; /* 足りない分は、表示の選択欄が縮む */
+    gap: 2px;
+    padding: 5px 4px;
+  }
+  #viewMode {
+    min-width: 0;
+  }
+  #bar button,
+  #bar select {
+    padding: 4px;
+  }
+}
+/* 横向きのスマホで「ゲーム」にしたら、上の帯を細くして液晶を大きくする。 */
+@media (max-height: 480px) {
+  .game #bar {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+  .game #bar button,
+  .game #bar select {
+    min-height: 28px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+}
+/* 表示の選択欄は、▼ を省いて文字の場所を取る。録画中は時間の分だけ狭くなるので、SAVE のボタンを隠す。 */
+@media (max-width: 400px) {
+  #viewMode {
+    appearance: none;
+    text-align: center;
+    text-align-last: center;
+  }
+  #bar:has(.recording) #btnSave {
+    display: none;
+  }
+}

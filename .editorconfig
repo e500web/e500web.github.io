@@ -1,0 +1,18 @@
+# The house style. JavaScript, HTML and CSS: 2 spaces (Prettier reads .prettierrc.json);
+# C++: 4 spaces (clang-format reads .clang-format, the same as the Windows emulator's).
+# コードの書き方。JS・HTML・CSS は空白 2 つ（Prettier）、C++ は空白 4 つ（clang-format。Windows 版と同じ）。
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{cpp,h}]
+indent_size = 4
+
+[*.md]
+trim_trailing_whitespace = false
