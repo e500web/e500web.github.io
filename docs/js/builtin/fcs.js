@@ -4,7 +4,7 @@
 // IL = 番号。開くとハンドル（0〜15）が決まり、後は (CL) = ハンドルで読み書きする。0〜2 は、いつも開いている画面、
 // キー、プリンタ。成功は C = 0、失敗は C = 1 と A = エラーの番号。X と Y は、ブロックの読み書き（03h、04h、07h）の
 // ほかは残す。
-import { codesOf } from "./bytes.js";
+import { codesOf, upper } from "./bytes.js";
 import { CanRead, CanWrite, Code, FileFault, matches } from "./files.js";
 import { Trap } from "./image.js";
 import { Im, R, ms } from "./cpu.js";
@@ -23,16 +23,19 @@ export class Fcs {
   constructor(m) {
     this.m = m;
   }
-  /** 機械語が開いたファイルを閉じ、ハンドルの表を初めに戻す。 */
+  /** 機械語が開いたファイルを閉じ、ハンドルの表を初めに戻す。 @returns {FileFault | null} 初めの失敗（残りは閉じる）。 */
   reset() {
     const { m } = this;
+    let fault = null;
     for (const file of m.files.open.filter(f => !f.number))
       try {
         m.files.close(file);
       } catch (error) {
         if (!(error instanceof FileFault)) throw error;
+        fault ??= error;
       }
     m.store(HandleTable, [0, 1, 2, ...Array(13).fill(0xff)]);
+    return fault;
   }
   /** 入口。 */
   enter() {
@@ -66,7 +69,7 @@ export class Fcs {
       found = iocs.drive(x);
     if (!found) fail(Code.NoDrive);
     const { name, next } = iocs.blockName(found.next);
-    return { letter: iocs.driveName(found.device, found.drive).trimEnd(), name: name.toUpperCase(), next };
+    return { letter: iocs.driveName(found.device, found.drive).trimEnd(), name: upper(name), next };
   }
   work(number, call) {
     const { m } = this,
@@ -117,13 +120,12 @@ export class Fcs {
         return this.seek(call);
       case 0x0a:
         return this.information(call);
-      case 0x10:
-        if (call.a === 2) this.reset();
-        else {
-          files.closeAll(true);
-          this.reset();
-        }
+      case 0x10: {
+        const all = call.a === 2 ? null : files.closeAll(true),
+          fault = this.reset() ?? all;
+        if (fault) throw fault;
         return ms(5);
+      }
     }
     if (number >= 0x0b && number <= 0x0f) return this.named(number, call);
     return fail(Code.Param);
@@ -277,7 +279,7 @@ export class Fcs {
       m.store(call.y, codesOf(this.longName(letter, list[at].name)));
     } else if (number === 0x0d) {
       const fresh = iocs.blockName(call.y);
-      files.rename(letter, name, fresh.name.toUpperCase());
+      files.rename(letter, name, upper(fresh.name));
       call.x = next;
       call.y = fresh.next;
     } else files.remove(letter, name);

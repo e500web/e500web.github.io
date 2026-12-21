@@ -196,8 +196,6 @@ export function toInt(a, low, high, fault = Fault.OutOfRange) {
   if (v < BigInt(low) || v > BigInt(high)) throw new BasicError(fault);
   return Number(v);
 }
-/** およその値。 @param {Num} a @returns {number} */
-export const toNumber = a => Number(`${a.neg ? "-" : ""}${a.m}e${a.e - a.digits + 1}`);
 
 // ---- メモリの形 --------------------------------------------------------------------------------
 const Negative = 8,

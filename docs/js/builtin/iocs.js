@@ -3,12 +3,12 @@
 //
 // 呼び方は技術資料のとおり：(CL) が装置、(CH) がドライブ、IL が命令、ほかの引数は A、B、X、Y と内部 RAM（BL〜DI）。
 // 成功は C = 0、失敗は C = 1 と A = エラーの番号。命令ごとの時間は、実機の ROM で測った値に合わせる。
-import { codesOf, textOf } from "./bytes.js";
+import { codesOf, textOf, upper } from "./bytes.js";
 import { Stub, Trap } from "./image.js";
 import { calculate } from "./calc.js";
 import { functionKey } from "./keys.js";
-import { Carry, Im, R, Zero, ms } from "./cpu.js";
-import { Columns, Dot, Rows, Sys } from "./screen.js";
+import { Carry, Im, R, Tick, Zero, ms } from "./cpu.js";
+import { Columns, MostDrawTime, Rows, Sys } from "./screen.js";
 
 /** ヘッダの並びの初めの番地がある所と、並びの終わりの印。 */
 const HeaderHead = 0xbfca2,
@@ -151,7 +151,7 @@ export class Iocs {
    */
   drive(x) {
     const { m } = this,
-      name = textOf(m.read(x, 7)).split(":")[0].toUpperCase();
+      name = upper(textOf(m.read(x, 7)).split(":")[0]);
     if (!name || name.length > 6) return null;
     for (const header of this.headers()) {
       const drive = this.driveNames(header).indexOf(name);
@@ -359,20 +359,12 @@ export class Iocs {
       y0 = signed16(call.y),
       x1 = signed16(m.i16(Im.BL)),
       y1 = signed16(m.i16(Im.DL)),
-      mode = call.a > Dot.Invert ? Dot.Set : call.a;
-    let pattern = m.r16(Sys.Pattern),
-      dots = 0;
-    const rows = command === 0x4e ? [[y0, y1]] : [];
-    if (command === 0x4f) for (let y = y0; ; y += y1 < y0 ? -1 : 1) if ((rows.push([y, y]), y === y1)) break;
-    for (const [from, to] of rows) {
-      const drawn = screen.line(x0, from, x1, to, mode, pattern);
-      ({ pattern } = drawn);
-      dots += drawn.dots;
-    }
+      mode = m.r8(Sys.DotMode); // A ではなく、ここで決まる
+    const { pattern, time } = screen[command === 0x4e ? "line" : "fill"](x0, y0, x1, y1, mode, m.r16(Sys.Pattern));
     m.w16(Sys.Pattern, pattern);
     call.x = x1 & 0xffff;
     call.y = y1 & 0xffff;
-    return ms(1 + dots * 0.61);
+    return ms(0.3 + Math.min(time, MostDrawTime));
   }
   /** 58h：枠に入れた並び（メニュー）。X = 文字列の並び（1 つずつ FFh で終わる）、A = 数、B = 形。 */
   guide(call) {
@@ -469,16 +461,18 @@ export class Iocs {
   /** PF キーなら、割り当てた文字列を次に打ったことにする。 @returns {boolean} PF キーだったか。 */
   expand({ a, b }) {
     const n = a ? 0 : functionKey(b);
-    if (n) this.m.keys.feed.unshift(...codesOf(this.m.basic.keyText(n)));
+    if (n) this.m.keys.expand(this.m.basic.keyText(n));
     return n > 0;
   }
   /** 文字の並びとして count 個読む（2 バイトのキーは 00h と番号の 2 文字）。 */
   *readKeys(call, count, take = () => {}) {
     const { keys } = this.m;
     for (let i = 0; i < count; i++) {
-      let key;
-      do key = yield* keys.get();
-      while (this.expand(key));
+      let key = yield* keys.get();
+      while (this.expand(key)) {
+        yield Tick;
+        key = yield* keys.get();
+      }
       if (!key.a) keys.feed.unshift(key.b); // 2 バイト目は、次に読む
       call.a = key.a;
       call.b = 1;
@@ -488,13 +482,15 @@ export class Iocs {
   }
   /** 次の文字をのぞく（取り出さない）。 */
   look() {
-    for (;;) {
+    // PF キーがほかの PF キーを呼んでも、10 個より長くはつながらない（自分を呼ぶときは、ここで切る）
+    for (let i = 0; i <= 10; i++) {
       const key = this.m.keys.poll();
       if (!key || key === "off") return null;
       if (this.expand(key)) continue;
       this.m.keys.unget(key);
       return key;
     }
+    return null;
   }
 
   // ---- メモリの区画（装置 6） ------------------------------------------------------------------

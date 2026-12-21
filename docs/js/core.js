@@ -9,9 +9,7 @@ export const Width = 240,
   Height = 32;
 
 /** e500_reg の番号のうち、REGNAME の REG_P（PS と PC を合わせた、実行中の番地）。 */
-const RegP = 9;
-/** e500_status のビットのうち、CPU のエラー。 */
-const StatusError = 4;
+export const RegP = 9;
 
 /**
  * エミュレーションコア（wasm の Machine）1台を包むクラス。e500_* 関数を呼び、wasm のメモリとの受け渡しをする。
@@ -35,9 +33,6 @@ export class Core {
       throw new Error(tr("ROM は 256KB か 384KB のファイルにしてください。", "The ROM must be a 256KB or 384KB file."));
     this.romKB = rom.length / 1024;
     this.romModel = rom[rom.length - 15];
-    const major = rom[rom.length - 16],
-      minor = rom[rom.length - 15];
-    this.romVersion = major <= 99 && minor <= 99 ? `${major}.${minor}` : "?";
     const standardKB = this.romKB === 384 && this.romModel !== 3 ? 64 : 32;
     if (standardKB === 64 && ramKB < 64) ramKB = 64;
     const romPtr = this.alloc(rom.length);
@@ -48,7 +43,6 @@ export class Core {
     this.buf = this.alloc(Width * Height);
     this.audioCap = 16384;
     this.audioBuf = this.alloc(this.audioCap * 2);
-    this.rom = rom;
   }
   /**
    * wasm のメモリを n バイト取る。使い終わったら mod._free で返すこと。
@@ -84,21 +78,13 @@ export class Core {
     return this.mod._e500_capacity(this.handle, 1);
   }
   /**
-   * cycles サイクル実行する。CPU のエラーで止まったら例外。
+   * cycles サイクル実行する。
    * 最後の命令の分だけ cycles より少し多く進むことがある（進んだ分は {@link Core#cycles} の差で分かる）。
    * @param {number} cycles 実行するサイクル数（整数に切り捨てる。0〜10240000）。
-   * @throws {Error} CPU のエラー（未定義命令など）で止まったとき、または cycles が範囲の外のとき
-   *   （どちらも「未定義命令で停止しました。PC=…」の文）。
+   * @throws {RangeError} cycles が範囲の外のとき。
    */
   run(cycles) {
-    const result = this.mod._e500_run(this.handle, cycles | 0);
-    if (result !== 0)
-      throw new Error(
-        tr(
-          `未定義命令で停止しました。PC=${hex5(this.reg(RegP))}`,
-          `Stopped at an undefined instruction. PC=${hex5(this.reg(RegP))}`,
-        ),
-      );
+    if (this.mod._e500_run(this.handle, cycles | 0) !== 0) throw new RangeError(`run(${cycles})`);
   }
   /**
    * 本体を作ってから、または最後に reset() してから実行したサイクル数（リセットで 0 に戻る）。
@@ -117,18 +103,11 @@ export class Core {
     return this.mod._e500_reg(this.handle, id) >>> 0;
   }
   /**
-   * 1 電源 OFF、2 HALT、4 エラー。
+   * 1 電源 OFF、2 HALT。
    * @returns {number} 上のビットの組み合わせ。
    */
   get status() {
     return this.mod._e500_status(this.handle);
-  }
-  /**
-   * CPU がエラーで止まっているか（status の 4）。
-   * @returns {boolean}
-   */
-  get faulted() {
-    return (this.status & StatusError) !== 0;
   }
   /**
    * 本体のキーを押す・離す（キー入力の待ち行列を通さずに、すぐ）。

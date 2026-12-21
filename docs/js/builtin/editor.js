@@ -3,7 +3,7 @@
 //
 // 打った文字は画面の文字（40 × 4）にそのまま入り、行は start から end の前までになる。プロンプトでは、上へ
 // 送られて見えなくなった分を pre に持つ。初めのキーが来るまでは、印（「>」「?」や文字列）だけを出して待つ。
-import { Mode } from "./cpu.js";
+import { Mode, Tick } from "./cpu.js";
 import { codesOf, textOf } from "./bytes.js";
 import { BasicError } from "./errors.js";
 import { functionKey, Code, Lamp } from "./keys.js";
@@ -294,6 +294,7 @@ export class Editor {
     while (!result) {
       const key = yield* this.key();
       result = this.phase === "mark" ? this.firstKey(key) : this.dispatch(key);
+      if (!key.a && functionKey(key.b)) yield Tick; // 自分を呼ぶ PF キーで、止まらないように
     }
     this.phase = "";
     this.pos = Cells;
@@ -423,7 +424,7 @@ export class Editor {
     const key = { a: 0, b },
       n = functionKey(b),
       word = FunctionWords.get(b);
-    if (n) this.m.keys.feed.unshift(...codesOf(this.basic.keyText(n)));
+    if (n) this.m.keys.expand(this.basic.keyText(n));
     else if (word) return this.functionWord(word);
     else if (b === 0x3d || b === 0x3e || b === 0x5e) this.home();
     else if (b === 0x3c || b === 0x5f) this.pos = this.end;

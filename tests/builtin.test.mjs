@@ -172,5 +172,220 @@ for (const every of [0.07, 0.5]) {
   check("打てる", trimmed(direct("PRINT 1+1")), ["2"]);
 }
 
+// ---- 前にあった不具合 --------------------------------------------------------------------------
+/** キーでは打ちにくい字（カナ）も入った行を、打ったことにする。 @param {string} line @param {number} [wait] */
+function feed(line, wait = 1) {
+  core.keys.feed.push(...[...line].map(c => c.charCodeAt(0)), 13);
+  sec(wait);
+}
+/** 機械語を B9000h に置いて呼ぶ。 @param {number[]} bytes @param {number} [wait] @returns {number} かかった実際の時間（ミリ秒）。 */
+function machineCode(bytes, wait = 2) {
+  core.write(0xb9000, Uint8Array.from(bytes));
+  const from = performance.now();
+  type("CALL &HB9000", wait);
+  return performance.now() - from;
+}
+const alive = what => check(what, trimmed(direct("PRINT 1+1")), ["2"]);
+
+// ページが固まっていたもの（直っていなければ、ここから先へ進まない）
+for (const address of ["F0021", "F0023", "F0027"]) {
+  run([`10 CALL &H${address}`], 1);
+  alive(`CALL &H${address} のあとも動く`);
+}
+for (const vector of [0xc1234, 0xf0100]) {
+  core.w24(0xbfcc6, vector);
+  sec(0.5);
+  check(`割り込みのベクタ ${vector.toString(16)} を戻す`, core.r24(0xbfcc6), 0xf0120);
+  alive("ベクタが壊れたあとも動く");
+}
+program(["10 KEY 1,CHR$ 0+CHR$ 19", "20 KEY 0,CHR$ 0+CHR$ 19", "30 A$=INPUT$ 1"]);
+type("RUN", 2);
+check("自分を呼ぶ PF キー", core.keys.feed.length <= 256, true);
+input.tap(Codes["ON/BRK"]);
+sec(1);
+alive("自分を呼ぶ PF キーを、ON/BRK で止める");
+core.keys.feed.push(0, 19); // プロンプトで PF1
+sec(1);
+input.tap(Codes["ON/BRK"]);
+sec(1);
+alive("プロンプトでも止める");
+type('KEY 1,"PRINT"', 1);
+core.keys.feed.push(0, 19);
+sec(1);
+check("ふつうの PF キー", core.basic.editor.text, "PRINT");
+type("", 1);
+machineCode([0x0e, 0, 0, 0, 0x28, 0x11, 0x06]); // MV U,0：PUSHU A：JP U
+check("U が 0 を下回っても 20 ビット", core.reg(7) <= 0xfffff && core.reg(9) <= 0xfffff, true);
+core.reset(false);
+sec(2);
+alive("U が 0 を下回ったあとも、リセットで動く");
+const mv = (at, v) => [0x30, 0xcc, at, v & 0xff, 0x30, 0xcc, at + 1, v >> 8];
+core.w8(0xbfc96, 0); // 点ける
+const slow = machineCode(
+  [...mv(0xd4, 32767), ...mv(0xd8, 32767), ...mv(0xd6, 0), 0x0c, 0, 0, 0, 0x0d, 0, 0, 0, 0x08, 0, 0x09, 0x4f].concat([
+    0x05, 0xe8, 0xff, 0x0f, 0x07,
+  ]),
+  8,
+);
+check("画面の外まで塗っても、待たせない", slow < 5000, true);
+check("画面の中は塗る", core.screen.point(239, 31), 1);
+alive("塗ったあとも動く");
+
+// ファイルの中身がなくなるもの
+type('INIT "E:4K"', 2);
+check(
+  "閉じるときに入りきらなければ Disk full",
+  trimmed(
+    run(
+      [
+        '10 OPEN "E:A" FOR OUTPUT AS #1:OPEN "E:B" FOR OUTPUT AS #2',
+        '20 FOR I=1 TO 100:PRINT #1,"AAAAAAAAAAAAAAAAAA":PRINT #2,"BBBBBBBBBBBBBBBBBB":NEXT I',
+        "30 END",
+      ],
+      12,
+    ),
+  ),
+  ["Disk full in 30"],
+);
+type('KILL "E:*.*"', 1);
+/** E: に 2 つ開いて書く。 @param {number[]} sizes 書く大きさ。 @param {number} number 1 つ目の BASIC の番号（0 は機械語）。 */
+function fill(sizes, number) {
+  sizes.forEach((length, i) => {
+    const more = number ? { number: number + i, how: 2 } : {};
+    core.files.write(core.files.openFile("E:", `F${i}         `, 3, true, more), new Uint8Array(length).fill(65));
+  });
+}
+const sizes = () => core.files.ram.files().map(f => f.size);
+fill([2000, 2000], 0);
+const closing = { a: 0 };
+core.fcs.command(0x10, closing);
+check("機械語がすべて閉じるときも、入りきらなければ失敗", [closing.c, closing.a, sizes()], [1, 0x0c, [2000, 1280]]);
+type('KILL "E:*.*"', 1);
+const room = core.files.ram.limit("");
+fill([255, room - 256], 1);
+check("データが入りきれば、印が入らなくても失敗にしない", [core.files.closeAll(), sizes()], [null, [256, room - 256]]);
+type('KILL "E:*.*"', 1);
+const size = () => core.files.ram.files().find(f => f.name === "P       BAS")?.size;
+program(["10 REM " + "A".repeat(200)]);
+type('SAVE "E:P"', 2);
+const before = size();
+program(Array.from({ length: 20 }, (_, i) => `${i * 10 + 10} REM ${"B".repeat(200)}`));
+check("入りきらない SAVE は Disk full", direct('SAVE "E:P"', 2), ["Disk full"]);
+check("前の中身は残る", [before > 200, size()], [true, before]);
+
+// 名前。B5h は「ｵ」、DFh は半濁点
+const kana = ["\xb5\xdd.TXT", "\xca\xdf.TXT"];
+for (const name of [...kana, "AAA.TXT", "ZZZ.TXT"]) disk.write(name, Uint8Array.of(65, 13, 10));
+const left = () => disk.list().map(f => f.name);
+feed(`KILL "X:${kana[0]}"`);
+check("「ｵ」のファイルを消せる", left().includes(kana[0]), false);
+feed('COPY "X:*.TXT" TO "E:*.TXT"', 2);
+check("カナのファイルも写せる", core.files.ram.files().filter(f => f.name.endsWith("TXT")).length, 3);
+feed('KILL "X:*.TXT"');
+check(
+  "カナのファイルも、まとめて消せる",
+  left().filter(name => name.endsWith(".TXT")),
+  [],
+);
+core.write(0xb9040, new TextEncoder().encode("X:A/B     TXT"));
+for (const name of ["X:A/B     TXT", "X:..         ", "X:.          "]) {
+  core.write(0xb9040, new TextEncoder().encode(name));
+  machineCode([0x0c, 0x40, 0x90, 0x0b, 0x09, 0, 0x08, 3, 0x05, 0xe4, 0xff, 0x0f, 0x07]); // FCS 00h：作る
+  alive(`機械語が ${name.trim()} を作ろうとしても動く`);
+}
+
+// IOCS 03h：装置 0 の名前を B9040h に書く
+machineCode([0x30, 0xcc, 0xd6, 0, 0x30, 0xcc, 0xd7, 0, 0x0c, 0x40, 0x90, 0x0b, 0x09, 3, 0x05, 0xe8, 0xff, 0x0f, 0x07]);
+check("機械語から、装置の名前を読む", String.fromCharCode(...core.dump(0xb9040, 5)), "STDO:");
+
+// 壊れたファイルと区画
+program(["10 PRINT"]);
+const cut = Uint8Array.from(core.basic.program.bytes()),
+  keyword = cut.lastIndexOf(0xfe);
+cut.copyWithin(keyword + 1, keyword + 2); // キーワードの番号をなくして、行を 1 バイト短くする
+cut[keyword - 1]--;
+disk.write("CUT.BAS", cut.slice(0, -1));
+type('LOAD "X:CUT.BAS"', 2);
+check(
+  "行がキーワードの途中で終わっていても、LIST の形にできる",
+  core.basic.program.text(core.basic.program.first).startsWith("10:"),
+  true,
+);
+core.w24(core.i24(0xcb) + 0x16, 0); // 今のプログラムの区画の、使っている大きさ
+core.reset(false);
+sec(2);
+program(["10 PRINT 7"]);
+type("CLS");
+type("RUN", 2);
+check("壊れた区画は、リセットで作り直す", trimmed(rows()).includes("7"), true);
+
+// INPUT の途中で戻すと、打ちかけの文字は消える
+program(["5 CLS", '10 INPUT "NAME=";A$', '20 PRINT "HI ";A$']);
+type("RUN", 1);
+core.keys.feed.push(65, 66);
+sec(0.5);
+/** いまの状態を保存して、新しい本体に戻す。 */
+function reopen() {
+  const state = core.snapshot();
+  core.dispose();
+  core = makeCore();
+  disk.mount(core);
+  check("INPUT の途中を戻せる", core.restore(state), true);
+  sec(0.5);
+}
+reopen();
+check("打ちかけの文字は残らない", rows()[0], "NAME=");
+type("C", 1);
+check("打ち直した値が入る", rows().slice(0, 2), ["NAME=C", "HI C"]);
+program(["5 CLS", '6 PRINT "TOP"', "10 INPUT A,B", '20 PRINT "END"']);
+type("RUN", 1);
+type("123", 1);
+reopen();
+check("2 つ目の値を待っていたら、1 つ目の値も消す", rows(), ["TOP", "?", "", ""]);
+type("7", 1);
+type("8", 1);
+check("2 つとも打ち直せる", rows().slice(0, 4), ["7", "8", "END", ">"]);
+
+// 線の模様、枠、塗り。点の並びは、実機の ROM で描いたもの
+/** CLS の後に文を実行して、上の 4 行 × 24 ドットを読む。 @param {string} text */
+function drawn(text) {
+  program([`10 CLS:${text}`, "20 GOTO 20"]);
+  type("RUN", 1);
+  const dots = [0, 1, 2, 3].map(y => Array.from({ length: 24 }, (_, x) => ".#"[core.screen.point(x, y)]).join(""));
+  core.key(Codes["ON/BRK"], true);
+  sec(0.1);
+  core.key(Codes["ON/BRK"], false);
+  sec(0.3);
+  return dots;
+}
+check("模様は下のバイトから使い、塗りの行をまたいで続く", drawn("LINE (0,0)-(20,3),&H8003,BF"), [
+  "......###...............",
+  ".###.............###....",
+  "............###.........",
+  ".......###..............",
+]);
+check("枠の角は、反転でも 1 回だけ描く", drawn("LINE (0,0)-(9,2),X,B:LINE (12,1)-(20,1),X,B"), [
+  "##########..............",
+  "#........#..#########...",
+  "##########..............",
+  "........................",
+]);
+check("画面の外の点でも、模様は進む", drawn("LINE (-6,2)-(30,2),&H8003")[2], "###.............###.....");
+check("後ろに続きのある B は、模様の変数", drawn("B=0:LINE (0,0)-(9,2),B,B")[0], "........................");
+direct("LINE (0,0)-(20,9),X,&H1234,B");
+check("LINE は、書き方と模様の残りを置いていく", [core.r8(0xbfc96), core.r16(0xbfc2a)], [2, 0x48d0]);
+const LineCall = [
+  10, 255, 255, 170, 42, 252, 11, 48, 204, 212, 9, 48, 204, 213, 0, 48, 204, 216, 0, 48, 204, 217, 0, 48, 204, 214, 0,
+  48, 204, 215, 0, 12, 0, 0, 0, 13, 0, 0, 0, 9, 78, 8, 0, 5, 232, 255, 15, 138, 42, 252, 11, 170, 0, 225, 11, 7,
+]; // IOCS 4Eh で (0,0)-(9,0) を描く（A = 0）
+LineCall.forEach((v, i) => core.w8(0xbe000 + i, v));
+check(
+  "機械語から呼ぶ線の書き方は、A ではなく BFC96h",
+  drawn("LINE (0,0)-(20,0):POKE &HBFC96,1:CALL &HBE000")[0],
+  "..........###########...",
+);
+check("CIRCLE は、エラーにならず何も描かない", drawn("CIRCLE (9,9),5:PSET (0,0)")[0], "#.......................");
+check("PSET に S は付けられない", drawn("PSET (0,0),S").length && direct("PSET (0,0),S"), ["Syntax error"]);
+
 console.log(failed ? "FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

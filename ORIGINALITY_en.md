@@ -2,7 +2,7 @@
 
 [← README](README_en.md) ｜ [日本語](ORIGINALITY.md)
 
-When it runs without a ROM, PokeComE500Web uses neither the program nor the font of the genuine ROM. This page says how it was made, what is kept the same as the genuine machine, and what a measurement shows. The figures were measured on 2026-12-21 against the genuine ROMs 7.2 (PC-E500) and 8.5 (PC-E650).
+When it runs without a ROM, PokeComE500Web uses neither the program nor the font of the genuine ROM. This page says how it was made and what is kept the same as the genuine machine.
 
 ## How it works
 
@@ -48,29 +48,3 @@ So that existing programs run, the following match the genuine machine:
 | Device header format and names | Machine-code programs search for devices |
 | Version number (7.2) | Programs tell models apart by it. The mark `C`, for "not genuine", follows it |
 | Digits and rounding of numbers, timing of BASIC statements and IOCS | Results and game speed come out the same |
-
-## Measurement
-
-`tools/same_bytes.mjs` counts the places where bytes placed in the ROM area also appear somewhere in the genuine ROM, 8 bytes or more in a row. Runs of one repeated value are not counted.
-
-| Placed | Size | Same (7.2) | Same (8.5) | Longest |
-|---|---|---|---|---|
-| Short instruction sequences, version number, entry addresses | 52 bytes | 0 bytes | 0 bytes | — |
-| Pseudo-random fill | 259,714 bytes | 0 bytes | 0 bytes | — |
-| Device headers | 152 bytes | 55 bytes | 55 bytes | 12 bytes |
-| Key number table | 96 bytes | 87 bytes | 87 bytes | 87 bytes |
-| Key tables | 588 bytes | 471 bytes | 482 bytes | 99 bytes |
-| Font | 1,542 bytes | 661 bytes | 662 bytes | 170 bytes |
-
-- The part that is program (the short instruction sequences) has nothing in common with the genuine ROM. The work of the ROM is written in JavaScript and is not placed in the ROM area as instructions.
-- What the device headers share are device names such as `SCRN:`.
-- The key tables are nearly the same because the key wiring and codes are kept the same.
-- The long matches in the font are the block and line characters (80h–9Fh). Drawn to fill the cell so that they join their neighbours, they come out dot for dot the same.
-
-## Measuring again
-
-With a genuine ROM file, the same measurement can be made. No byte of the genuine ROM is shown.
-
-```sh
-node tools/same_bytes.mjs PC-E500.ROM
-```

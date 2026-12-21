@@ -2,3 +2,4 @@
 *.o
 node_modules/
 tests/_*.mjs
+__pycache__/

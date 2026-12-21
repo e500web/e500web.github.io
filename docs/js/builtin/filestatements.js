@@ -76,6 +76,8 @@ function readAll(b, { drive, name }) {
 function writeAll(b, { drive, name }, bytes, how) {
   const { files } = b.m;
   work(b, () => {
+    // 作ると前の中身が消えるので、入らないとわかっているなら作らない
+    if (bytes.length > files.drive(drive).limit(name)) throw new FileFault(FcsCode.Full);
     const file = files.openFile(drive, name, CanRead | CanWrite, true);
     try {
       files.write(file, bytes);
@@ -203,7 +205,7 @@ function addText(b, bytes) {
 /** 名前のプログラムを読み込む。 */
 function loadProgram(b, name) {
   b.using = { number: null, text: null };
-  b.m.files.closeAll();
+  b.m.files.finish();
   replaceProgram(b, readAll(b, name).bytes);
 }
 /** 読み込んだプログラムを始める（PRO モードでは始めない）。 */
@@ -335,7 +337,7 @@ export function close(b) {
   const { expr, m } = b;
   b.cost += ms(10);
   if (b.atEnd()) {
-    m.files.closeAll();
+    m.files.finish();
     return;
   }
   do {
@@ -408,7 +410,7 @@ export function copy(b) {
   const to = readName(b, { wild: true }),
     { files } = b.m;
   expectEnd(b);
-  files.closeAll();
+  files.finish();
   if (!from.name.trim()) from.name = Everything;
   if (!to.name.trim()) to.name = Everything;
   const many = from.name.includes("?"),
@@ -460,7 +462,7 @@ export function* init(b) {
     if (size) syntax();
     const drive = files.guard(() => files.drive(letter));
     if (!(yield* sure(b))) return;
-    files.closeAll();
+    files.finish();
     work(b, () => {
       for (const { name } of drive.files()) drive.remove(name);
     });

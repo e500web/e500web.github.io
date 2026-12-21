@@ -1,6 +1,6 @@
 // 読み込みの手順（テキストの BAS、保存形式の BAS、BIN）を確かめる。ROM のファイルを渡さなければ、内蔵の本体で動かす。
 // node tests/loader.test.mjs [ROM]
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import createE500 from "../docs/e500core.js";
 import { CpuHz } from "../docs/js/core.js";
 import { KeyInput, Codes } from "../docs/js/keyboard.js";
@@ -12,7 +12,9 @@ import { Disk } from "../docs/js/disk.js";
 import { MaxProgramBytes, packProgram, unpackProgram } from "../docs/js/share.js";
 import { coreMaker } from "./cores.mjs";
 
-const games = new URL("../../pc-e500_games/", import.meta.url);
+const games = new URL("../../pc-e500_games/", import.meta.url),
+  hasGames = existsSync(games);
+if (!hasGames) console.log("skip pc-e500_games がないので、ゲームを使う 2・3・4 は確かめない");
 const ramKB = +(process.env.RAM_KB ?? 256);
 console.log(`internal RAM ${ramKB}KB`);
 const mod = await createE500();
@@ -102,7 +104,7 @@ export function text(core) {
   check(modeOf(m.core) & 2, "back at RUN mode");
 }
 // 2. ゲームのテキスト BAS（STARRUN.BAS）。
-{
+if (hasGames) {
   const m = machine();
   const src = new Uint8Array(readFileSync(new URL("BASIC/StarRunner/STARRUN.BAS", games)));
   const t0 = performance.now();
@@ -177,11 +179,13 @@ export function text(core) {
   check(readHeader(savedMemory(m3.core, 0xb9000, 0xb9000, null))?.exec === null, "a BIN without a run address");
 }
 // 3. BIN（機械語エリアを確保してから CALL）。
-for (const [file, seconds] of [
-  ["Assembler/KamiHikou/KAMIHIKO.BIN", 3],
-  ["Assembler/NineBox/NINEBOX.BIN", 3],
-  ["Assembler/PokeRacer/POKERACE.BIN", 3],
-]) {
+for (const [file, seconds] of !hasGames
+  ? []
+  : [
+      ["Assembler/KamiHikou/KAMIHIKO.BIN", 3],
+      ["Assembler/NineBox/NINEBOX.BIN", 3],
+      ["Assembler/PokeRacer/POKERACE.BIN", 3],
+    ]) {
   const m = machine();
   const bin = new Uint8Array(readFileSync(new URL(file, games)));
   const t = runPlan(m, plan(file.split("/").pop(), bin));
@@ -191,7 +195,7 @@ for (const [file, seconds] of [
   check(lit(m.core) > 1000, `${file}: game screen shown (${lit(m.core)} dots lit)`);
 }
 // 4. 機械語のゲームが動いている最中に、次の BIN を読み込む（リセットしてから読む）。
-{
+if (hasGames) {
   const m = machine();
   runPlan(m, plan("POKERACE.BIN", new Uint8Array(readFileSync(new URL("Assembler/PokeRacer/POKERACE.BIN", games)))));
   m.sec(3);

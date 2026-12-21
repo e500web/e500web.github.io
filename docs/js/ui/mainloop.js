@@ -14,7 +14,7 @@ let lastFrame = 0;
 
 /**
  * メインループ（requestAnimationFrame から毎フレーム呼ぶ）。読み込みの手順と本体を進め、液晶を描く。
- * 一時停止中や CPU のエラーで止まっているときは本体を進めず、描くだけ。本体の例外は知らせる。
+ * 一時停止中は本体を進めず、描くだけ。本体の例外は知らせる。
  * @param {number} now いまの時刻（ミリ秒、requestAnimationFrame が渡す）。フレームの間は 100 ミリ秒までとして数える。
  */
 function frame(now) {
@@ -25,7 +25,7 @@ function frame(now) {
   pollPads();
   updateKeySettings();
   updateTouchPad();
-  if (app.booted && !app.paused && !app.core.faulted) {
+  if (app.booted && !app.paused) {
     try {
       runner.tick();
       if (runner.turbo) runTurbo();

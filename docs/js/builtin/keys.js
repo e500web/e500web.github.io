@@ -4,6 +4,7 @@
 // 速いタイマーのたびに行列を見て、押した・離したを行列コードにして並び（events）に入れる。読むほうは、それを
 // 「文字 1 バイト」か「2 バイトのコード（00h と番号）」に直す。
 import { KeyTableSize } from "./image.js";
+import { codesOf } from "./bytes.js";
 import { Im, PowerOff, Tick } from "./cpu.js";
 import { Sys } from "./screen.js";
 import { HardwareToMatrix, InkeyTable, KanaRows, KeyTables } from "./tables.js";
@@ -34,6 +35,8 @@ export const Code = {
 export const Lamp = { Small: 1, Kana: 2, Hyp: 4, Caps: 8, Second: 0x10 };
 const MostEvents = 15,
   MostFeed = 32;
+/** PF キーの文字列を入れたあとに、たまっていてよい文字の数（自分を呼ぶ PF キーで、増え続けないようにする）。 */
+const MostExpanded = 256;
 const Vowels = [0x41, 0x49, 0x55, 0x45, 0x4f]; // A I U E O
 const [N, M] = [0x4e, 0x4d];
 const SmallTsu = 0xaf,
@@ -129,6 +132,7 @@ export class Keys {
     if (code === Break) {
       m.w8(BreakFlag, m.r8(BreakFlag) | 0x80);
       this.broken = true;
+      this.feed = []; // 自分を呼ぶ PF キーも止める
     }
     this.add(code);
     if (code < FirstRepeat) return;
@@ -380,6 +384,10 @@ export class Keys {
   /** 文字を、次に打ったことにする。 @param {ArrayLike<number>} codes */
   type(codes) {
     this.feed = [...codes].slice(0, MostFeed);
+  }
+  /** PF キーの文字列を、次に打ったことにする（自分を呼ぶ PF キーもあるので、続けて呼ぶ側は Tick を待つ）。 @param {string} text */
+  expand(text) {
+    this.feed = [...codesOf(text), ...this.feed].slice(0, MostExpanded);
   }
   /** 読んだキーを戻す（次に、もう一度返る）。 @param {{a: number, b: number}} key */
   unget({ a, b }) {

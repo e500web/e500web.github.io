@@ -370,10 +370,9 @@ The known differences are listed in [DIFFERENCES_en.md](DIFFERENCES_en.md). When
 
 - What the ROM does is written in JavaScript in `docs/js/builtin/`. The CPU runs only the machine-code programs you load.
 - No disassembly of the genuine ROM was looked at. The genuine ROM was used only to run it in the emulator and compare the screen, the contents of RAM and the timing.
-- Compared with the genuine ROM, the bytes placed in the ROM area share no run of 8 bytes or more in the part that is program. Only what programs need in order to run, such as the font, the key tables and the device names, shares runs.
 - The font was drawn without using the genuine one.
 
-How it was made, what it is based on, what is kept the same and the measurement are in [ORIGINALITY_en.md](ORIGINALITY_en.md).
+How it was made, what it is based on and what is kept the same are in [ORIGINALITY_en.md](ORIGINALITY_en.md).
 
 ## Saving, resetting, starting afresh
 
@@ -403,7 +402,7 @@ Building the core needs Emscripten.
 tools/build.sh
 ```
 
-The tests run on Node.js 18 or later. `loader.test.mjs` uses the games in `pc-e500_games` in the folder next to this one.
+The tests run on Node.js 18 or later. `loader.test.mjs` also uses the games in `pc-e500_games` in the folder next to this one, and skips those checks when it is not there.
 
 ```sh
 node tests/boot.test.mjs
@@ -415,10 +414,11 @@ node tests/files.test.mjs
 node tests/afterimage.test.mjs
 ```
 
-The offline test needs Chrome and [uv](https://docs.astral.sh/uv/).
+The offline test and the saving test (the RAM, the disk and handing over between tabs) need Chrome and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv run --no-project --with playwright python tests/offline_test.py
+uv run --no-project --with playwright python tests/saving_test.py
 ```
 
 After changing anything in `docs/`, make the list of offline files again before publishing. With an old list, people who opened the site before do not get the new version (`files.test.mjs` checks this).

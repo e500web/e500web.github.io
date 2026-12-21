@@ -29,13 +29,10 @@ import {
 } from "./basicram.js";
 import { decodeText, sourceLines } from "./basicsource.js";
 import { HeaderLength, readHeader } from "./bin.js";
-import { CpuHz, hex5 } from "./core.js";
+import { CpuHz, RegP, hex5 } from "./core.js";
 import { LentName } from "./disk.js";
 import { Codes } from "./keyboard.js";
 import { tr } from "./lang.js";
-
-/** e500_reg の番号のうち、REGNAME の REG_P（PS と PC を合わせた、実行中の番地）。 */
-const RegP = 9;
 
 // ---- 本体の状態 --------------------------------------------------------------------------------
 /**

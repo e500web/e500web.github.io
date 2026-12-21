@@ -88,7 +88,7 @@ function stateKey() {
 export async function saveState(leaving = true) {
   if (!stateReady || superseded || checking || app.programSession || app.core.cycles === savedCycles) return;
   let bytes = app.core.snapshot();
-  for (let i = 0; !bytes && leaving && !app.core.faulted && i < 1000; i++) {
+  for (let i = 0; !bytes && leaving && i < 1000; i++) {
     input.run(CpuHz / 100);
     bytes = app.core.snapshot();
   }

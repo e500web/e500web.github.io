@@ -3,7 +3,7 @@
 //
 // キーワードは FEh と番号、数は 1Dh と 7 か 12 バイト、飛び先の行番号は 1Fh と 2 バイト（上の桁が先）、飛び先のラベルは
 // 「*」1Ch 00h 00h と名前。IF、ELSE、注釈の後ろには 1Eh と、読み飛ばす先までの距離が入る。
-import { textOf } from "./bytes.js";
+import { textOf, upper } from "./bytes.js";
 import { BasicError, Fault } from "./errors.js";
 import { fromBytes, parse, text as numberText, toBytes, toBig } from "./num.js";
 import { Keywords } from "./tables.js";
@@ -27,7 +27,6 @@ const LineWords = new Set(
 const isDigit = c => c >= "0" && c <= "9";
 const isLetter = c => c >= "A" && c <= "Z";
 const isHex = c => isDigit(c) || (c >= "A" && c <= "F");
-const upper = c => (c >= "a" && c <= "z" ? c.toUpperCase() : c);
 /** キーワードを、初めの文字ごとにまとめた表（並びの順に調べる）。 */
 const ByLetter = new Map();
 for (const [name, token] of Keywords) {
@@ -356,7 +355,7 @@ export function listing(body, watch = -1) {
     const code = body[at];
     if (code === Mark.Keyword) {
       separate();
-      put(nameOf(body[at + 1]));
+      put(nameOf(body[at + 1] ?? 0)); // 壊れたファイルの行は、番号の前で終わることがある
       at += 2;
       last = "A";
       if (at < body.length) put(" ");

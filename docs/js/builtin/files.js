@@ -3,7 +3,7 @@
 //
 // 名前はどこでも 11 文字（名前 8 + 拡張子 3、空白で埋める）。開いたファイルは中身を配列で持ち、閉じるときに
 // ドライブへ書く。BASIC の文（filestatements.js）と、機械語の FCS（fcs.js）が、同じ表を使う。
-import { codesOf, textOf } from "./bytes.js";
+import { codesOf, textOf, upper } from "./bytes.js";
 import { LentName } from "../disk.js";
 import { BasicError, Fault, syntax } from "./errors.js";
 import { readNumber } from "./expr.js";
@@ -82,13 +82,15 @@ class PocketDisk {
   get fs() {
     return this.m.mod.FS;
   }
+  /** @throws {FileFault} ディスクに置けない名前のとき（機械語は、「/」や「.」の入った名前も渡せる）。 */
   path(name) {
-    return `/x/${shortName(name)}`;
+    const file = shortName(name);
+    return this.fullName(file) === name ? `/x/${file}` : fail(Code.Param);
   }
   /** フォルダの名前 → 11 文字（8.3 の形でなければ null）。 */
   fullName(file) {
-    const found = /^([^.]{1,8})(?:\.([^.]{1,3}))?$/.exec(file);
-    return found ? (found[1].padEnd(8) + (found[2] ?? "").padEnd(3)).toUpperCase() : null;
+    const found = /^([^./]{1,8})(?:\.([^./]{1,3}))?$/.exec(file);
+    return found ? upper(found[1].padEnd(8) + (found[2] ?? "").padEnd(3)) : null;
   }
   files() {
     return this.fs
@@ -289,6 +291,9 @@ class EmptyDrive {
   read() {
     return null;
   }
+  limit() {
+    return Infinity; // 大きさを見る前に、書けないことを知らせる
+  }
   write() {
     fail(Code.Protected);
   }
@@ -385,7 +390,7 @@ export class Files {
     const colon = text.indexOf(":");
     if (colon < 0) return null;
     if (colon > 5) throw new BasicError(Fault.BadDrive);
-    this.usualDrive = text.slice(0, colon + 1).toUpperCase();
+    this.usualDrive = upper(text.slice(0, colon + 1));
     return text.slice(colon + 1);
   }
   /**
@@ -408,7 +413,7 @@ export class Files {
           if (!wild) bad();
           out += c === "*" ? "?".repeat(Math.max(0, width - out.length)) : c;
         } else if (!/[ #-)\-0-9@-Z^-{}\xa6-\xaf\xb1-\xdf]/.test(c)) bad();
-        else out += c >= "a" && c <= "z" ? c.toUpperCase() : c;
+        else out += upper(c);
       }
       return out.slice(0, width).padEnd(width);
     };
@@ -457,29 +462,49 @@ export class Files {
     this.m.w8(HandleTable + handle, handle);
     return file;
   }
-  /** 閉じる（書いていれば、ドライブに書く）。 @param {OpenFile} file @param {string} [how] save：SAVE の文。 */
-  close(file, how) {
+  /**
+   * 閉じる（書いていれば、ドライブに書く）。
+   * @param {OpenFile} file
+   * @param {string} [how] save：SAVE の文。
+   * @param {boolean} [mark=false] 入るなら、終わりの印を付けるか。
+   * @throws {FileFault} 開いた後に空きが減って、入りきらないとき（入る分だけ書いてから）。
+   */
+  close(file, how, mark = false) {
     this.open = this.open.filter(f => f !== file);
     this.m.w8(HandleTable + file.handle, 0xff);
-    if (!file.dirty) return;
-    const drive = this.drive(file.drive);
-    drive.write(file.name, file.data.slice(0, Math.max(0, drive.limit(file.name))), file.attribute, how);
+    if (!file.dirty && !mark) return;
+    const drive = this.drive(file.drive),
+      room = Math.max(0, drive.limit(file.name));
+    if (mark && file.pos < Math.min(file.limit, room)) file.data[file.pos] = EndMark;
+    drive.write(file.name, file.data.slice(0, room), file.attribute, how);
+    if (file.data.length > room) fail(Code.Full);
   }
   /** BASIC の OPEN のファイルを閉じる：書いた E: と S1: のファイルには、終わりの印を付ける。 */
   closeNumbered(file) {
-    if (file.how >= 2 && file.drive !== "X:" && file.pos < file.limit) this.write(file, [EndMark]);
-    this.close(file);
+    this.close(file, "", file.how >= 2 && file.drive !== "X:");
   }
-  /** BASIC のファイルをすべて閉じる。 @param {boolean} [every=false] 機械語が開いたものも。 */
+  /**
+   * BASIC のファイルをすべて閉じる。
+   * @param {boolean} [every=false] 機械語が開いたものも。
+   * @returns {FileFault | null} 初めの失敗（失敗しても、残りは閉じる）。
+   */
   closeAll(every = false) {
+    let fault = null;
     for (const file of [...this.open]) {
       try {
         if (file.number) this.closeNumbered(file);
         else if (every) this.close(file);
       } catch (error) {
         if (!(error instanceof FileFault)) throw error;
+        fault ??= error;
       }
     }
+    return fault;
+  }
+  /** BASIC の文が、ファイルをすべて閉じる。 @throws {BasicError} 書ききれなかったとき（すべて閉じてから）。 */
+  finish() {
+    const fault = this.closeAll();
+    if (fault) throw new BasicError(fault.basic);
   }
 
   // ---- 読み書き --------------------------------------------------------------------------------

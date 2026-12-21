@@ -9,7 +9,7 @@ import { BasicError, Fault, Finish, syntax } from "./errors.js";
 import { Expressions, NeedKeys } from "./expr.js";
 import { Code, Lamp, functionKey } from "./keys.js";
 import { ListView } from "./listview.js";
-import { Im, Mode, R, ms } from "./cpu.js";
+import { Im, Mode, R, Tick, ms } from "./cpu.js";
 import { fromBytes, toBytes, toInt, zero } from "./num.js";
 import { plainText, showsMinus } from "./print.js";
 import { Program } from "./program.js";
@@ -103,7 +103,7 @@ export class Basic {
   /** RUN、LOAD の ,R、CHAIN の前の準備。 */
   prepareRun() {
     this.program.restore();
-    this.m.files.closeAll();
+    this.m.files.finish();
     this.vars.reset();
     this.vars.charge(0);
     this.allDouble = false;
@@ -353,6 +353,12 @@ export class Basic {
       this.checkEnd();
     } else if (how === "redo" && this.left === null) {
       this.pos = this.stmt;
+      if (this.editor.phase) {
+        // INPUT の途中：初めの値からなので、前に打った値も、打ちかけの文字も消す
+        const { editor, at } = this;
+        editor.start = Math.min(editor.start, at[1] * Columns + at[0]);
+        editor.erase();
+      }
       m.screen.move(...this.at);
       typed = this.typed;
     } else if (how === "redo") {
@@ -835,7 +841,8 @@ export class Basic {
       const { a, b } = yield* keys.get({ prompt: true }),
         n = a ? 0 : functionKey(b);
       if (n) {
-        keys.feed.unshift(...codesOf(this.keyText(n)));
+        keys.expand(this.keyText(n));
+        yield Tick;
         continue;
       }
       text += String.fromCharCode(a);

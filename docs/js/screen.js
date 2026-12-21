@@ -242,14 +242,6 @@ export class Screen {
       h: LcdRegion.h * p.scale,
     };
   }
-  /**
-   * 絵の高さ（css 単位）。
-   * @returns {number} canvas の上端から、最後の部品の下端まで。
-   */
-  get usedHeight() {
-    const last = this.pieces[this.pieces.length - 1];
-    return last.oy + last.src.h * last.scale;
-  }
 }
 
 /**

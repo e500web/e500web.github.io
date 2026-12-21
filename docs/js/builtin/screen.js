@@ -8,7 +8,7 @@ import { Im } from "./cpu.js";
 
 export const Columns = 40,
   Rows = 4;
-const DotColumns = 240,
+export const DotColumns = 240,
   DotRows = 32,
   GlyphWidth = 6;
 
@@ -49,6 +49,23 @@ const ColumnMap = Array.from({ length: DotColumns }, (_, x) => {
 
 /** 点の書き方。 */
 export const Dot = { Set: 0, Clear: 1, Invert: 2 };
+
+/**
+ * 線の時間（ミリ秒）：点を 1 つたどる、水平でない線ならその分、点を 1 つ描く、画面の外にある線。
+ * 塗るときは、画面の中の点を 1 つたどる、点を 1 つ描く、1 行。
+ */
+const StepTime = 0.2,
+  SlantTime = 0.04,
+  DrawTime = 0.5,
+  OutsideTime = 1,
+  FillStepTime = 0.18,
+  FillDrawTime = 0.54,
+  RowTime = 0.7;
+/** 1 回の線や塗りで待つ時間の上限（ミリ秒）。画面全体を塗る時間より少し長い。 */
+export const MostDrawTime = 6000;
+
+/** 16 ビットの模様を、上へ n ビット回す。 */
+const turn = (pattern, n) => ((pattern << (n & 15)) | (pattern >> (16 - (n & 15)))) & 0xffff;
 
 /** 画面。 */
 export class TextScreen {
@@ -283,12 +300,13 @@ export class TextScreen {
     if (x < 0 || x >= DotColumns || y < 0 || y >= DotRows) return -1;
     return (this.getByte(x, y >> 3) >> (y & 7)) & 1;
   }
-  /** 点を描く。 @param {number} x @param {number} y @param {number} mode Dot の値。 */
+  /** 点を描く。 @param {number} x @param {number} y @param {number} mode Dot の値。 @returns {boolean} 画面の中か。 */
   plot(x, y, mode) {
-    if (x < 0 || x >= DotColumns || y < 0 || y >= DotRows) return;
+    if (x < 0 || x >= DotColumns || y < 0 || y >= DotRows) return false;
     const bit = 1 << (y & 7),
       old = this.getByte(x, y >> 3);
     this.setByte(x, y >> 3, mode === Dot.Set ? old | bit : mode === Dot.Clear ? old & ~bit : old ^ bit);
+    return true;
   }
   /**
    * 縦 8 ドットを書く（bits のビット 0 が y）。
@@ -315,22 +333,29 @@ export class TextScreen {
    * 線を引く。模様の 1 のところだけ描く。
    * @param {number} x0 @param {number} y0 @param {number} x1 @param {number} y1
    * @param {number} mode Dot の値。
-   * @param {number} pattern 16 ビットの模様（上のビットから使う）。
-   * @returns {{pattern: number, dots: number}} 回したあとの模様と、点の数。
+   * @param {number} pattern 16 ビットの模様（上のビットから使う）。画面の外でも進む。
+   * @param {number} [skip] 1 なら、始点を描かない（模様も進めない）。
+   * @returns {{pattern: number, drawn: number, time: number}} 回したあとの模様、描いた点の数、時間（ミリ秒）。
    */
-  line(x0, y0, x1, y1, mode, pattern) {
+  line(x0, y0, x1, y1, mode, pattern, skip = 0) {
     const dx = Math.abs(x1 - x0),
       dy = Math.abs(y1 - y0),
       sx = Math.sign(x1 - x0),
       sy = Math.sign(y1 - y0),
       steps = Math.max(dx, dy);
-    let x = x0,
+    const outside = (a, b, size) => Math.max(a, b) < 0 || Math.min(a, b) >= size;
+    if (outside(x0, x1, DotColumns) || outside(y0, y1, DotRows))
+      return { pattern: turn(pattern, steps + 1 - skip), drawn: 0, time: OutsideTime };
+    let drawn = 0,
+      x = x0,
       y = y0,
       // ちょうど半分の所は、始点の側の点を選ぶ
       error = steps >> 1;
     for (let i = 0; i <= steps; i++) {
-      if (pattern & 0x8000) this.plot(x, y, mode);
-      pattern = ((pattern << 1) | (pattern >> 15)) & 0xffff;
+      if (i >= skip) {
+        if (pattern & 0x8000 && this.plot(x, y, mode)) drawn++;
+        pattern = turn(pattern, 1);
+      }
       if (dx >= dy) {
         x += sx;
         error -= dy;
@@ -347,6 +372,20 @@ export class TextScreen {
         }
       }
     }
-    return { pattern, dots: steps + 1 };
+    return { pattern, drawn, time: (steps + 1 - skip) * (dy ? StepTime + SlantTime : StepTime) + drawn * DrawTime };
+  }
+  /** 四角を塗る。模様は、行をまたいで続く。引数と戻り値は line() と同じ形。 */
+  fill(x0, y0, x1, y1, mode, pattern) {
+    const step = y1 < y0 ? -1 : 1,
+      width = Math.max(0, Math.min(DotColumns - 1, Math.max(x0, x1)) - Math.max(0, Math.min(x0, x1)) + 1);
+    let drawn = 0,
+      time = 0;
+    for (let y = y0; y !== y1 + step; y += step) {
+      const row = this.line(x0, y, x1, y, mode, pattern);
+      ({ pattern } = row);
+      drawn += row.drawn;
+      time += RowTime + (y >= 0 && y < DotRows ? width * FillStepTime : 0) + row.drawn * FillDrawTime;
+    }
+    return { pattern, drawn, time };
   }
 }

@@ -370,10 +370,9 @@ ROM を使うときと、まったく同じ動きではありません。
 
 - ROM の働きは、`docs/js/builtin/` の JavaScript に書いてあります。CPU が動かすのは、読み込んだ機械語のプログラムだけです。
 - 純正 ROM の逆アセンブルは見ていません。純正 ROM は、エミュレータで動かし、画面や RAM の中身、時間を比べるためだけに使いました。
-- ROM のある所に置くバイトを純正 ROM と比べると、プログラムにあたる所には、8 バイト以上続けて同じ並びが 1 つもありません。同じ並びがあるのは、字形、キーの表、装置の名前など、プログラムを動かすのに要るものだけです。
 - 字形は、純正のフォントを使わずに描いたものです。
 
-作り方、参考にしたもの、純正と同じにしたもの、測った結果は [ORIGINALITY.md](ORIGINALITY.md) にあります。
+作り方、参考にしたもの、純正と同じにしたものは [ORIGINALITY.md](ORIGINALITY.md) にあります。
 
 ## 保存・リセット・初期化
 
@@ -403,7 +402,7 @@ ROM を使うときと、まったく同じ動きではありません。
 tools/build.sh
 ```
 
-試験は Node.js（18 以降）で動かします。`loader.test.mjs` は、隣のフォルダの `pc-e500_games` のゲームを使います。
+試験は Node.js（18 以降）で動かします。`loader.test.mjs` は、隣のフォルダの `pc-e500_games` のゲームも使います（なければ、その項目を飛ばします）。
 
 ```sh
 node tests/boot.test.mjs
@@ -415,10 +414,11 @@ node tests/files.test.mjs
 node tests/afterimage.test.mjs
 ```
 
-オフラインの動きは、Chrome と [uv](https://docs.astral.sh/uv/) で確かめます。
+オフラインの動きと、RAM の保存とタブの間の引き継ぎは、Chrome と [uv](https://docs.astral.sh/uv/) で確かめます。
 
 ```sh
 uv run --no-project --with playwright python tests/offline_test.py
+uv run --no-project --with playwright python tests/saving_test.py
 ```
 
 `docs/` の中を変えたら、公開する前に、オフラインで使うファイルの一覧を作り直します。一覧が古いと、前に開いた人に新しい版が届きません（`files.test.mjs` で確かめられます）。

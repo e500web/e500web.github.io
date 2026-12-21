@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // 本体のキーボードの配線と、キー入力の待ち行列。Windows 版の Keyboard.cs と KeyInput.cs にあたる。
-import { CpuHz } from "./core.js";
+import { CpuHz, RegP } from "./core.js";
 
 /** キーの行列（12行×8ビット）。PockEmul e500.cpp の配線。 */
 export const Matrix = [
@@ -88,8 +88,6 @@ const LineLimitCycles = 10 * CpuHz;
 const RelearnCycles = CpuHz;
 /** 貼り付けで同じキーを続けて打つとき、離したあとにさらに待つ分（サイクル）。古い ROM はまれに 1 回と数える。 */
 const RepeatCycles = 24000;
-/** e500_reg の番号のうち、REGNAME の REG_P（PS と PC を合わせた、実行中の番地）。 */
-const RegP = 9;
 
 /**
  * 1文字に当たる本体のキーと、一緒に押す SHIFT（なければ -1）。なければ null。
@@ -145,13 +143,6 @@ export class KeyInput {
    */
   get idle() {
     return this.queue.length === 0 && this.wait === 0 && !this.settling;
-  }
-  /**
-   * 待ち行列を送り終えるまでに、まだ要るサイクル数（いまの待ち時間＋待ち行列の操作の待ち時間の合計）。
-   * @returns {number}
-   */
-  get backlog() {
-    return this.wait + this.queue.reduce((sum, op) => sum + op.cycles, 0);
   }
   /**
    * モードが変わるキー（BASIC・MENU・PF1）か。このキーのあとは ModeSettleCycles だけ長く待つ。

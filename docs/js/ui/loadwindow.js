@@ -3,6 +3,7 @@
 import { callAddresses, machineCodeArea, savedBasic } from "../basicram.js";
 import { hex5 } from "../core.js";
 import { tr } from "../lang.js";
+import { MaxProgramBytes, TooLarge } from "../share.js";
 import { $, onClick } from "./dom.js";
 import { parseHex } from "./fields.js";
 import { app, runner } from "./machine.js";
@@ -70,13 +71,31 @@ $("againAddress").addEventListener("keydown", e => {
 
 // ---- 読み込む ----------------------------------------------------------------------------------
 
+/**
+ * 選んだか落としたファイルを読んで、読み込みを始める。大きすぎるか、読めない（フォルダなど）ときは、知らせる。
+ * @param {File} file ファイル。
+ * @param {boolean} run 読み込んだあとに実行するか。
+ * @returns {Promise<void>}
+ */
+async function startFile(file, run) {
+  try {
+    if (file.size > MaxProgramBytes) throw new TooLarge();
+    startProgram(file.name, new Uint8Array(await file.arrayBuffer()), { run, call: null });
+  } catch (err) {
+    notify(
+      err instanceof TooLarge ? err.message : tr(`${file.name} を読めません。`, `Could not read ${file.name}.`),
+      true,
+    );
+  }
+}
+
 onClick("progLoad", async () => {
   const run = $("progRun").checked,
     file = $("progFile").files[0],
     url = $("progUrl").value.trim(),
     source = $("progSource").value;
   $("dlgProgram").close();
-  if (file) startProgram(file.name, new Uint8Array(await file.arrayBuffer()), { run, call: null });
+  if (file) startFile(file, run);
   else if (url) {
     try {
       const p = await fetchProgram(url);
@@ -114,10 +133,10 @@ document.addEventListener("dragover", e => {
   if (!overFileField(e)) e.preventDefault();
 });
 
-document.addEventListener("drop", async e => {
+document.addEventListener("drop", e => {
   if (overFileField(e)) return;
   e.preventDefault();
   if (document.querySelector("dialog[open]")) return;
   const file = e.dataTransfer?.files?.[0];
-  if (file) startProgram(file.name, new Uint8Array(await file.arrayBuffer()), { run: true, call: null });
+  if (file) startFile(file, true);
 });

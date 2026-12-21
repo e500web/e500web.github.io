@@ -94,7 +94,12 @@ export class Blocks {
     if (m.r16(m.ramStart + 2) !== m.ramSize / 2048) return false;
     const list = this.list(),
       end = this.end(list);
-    return list.length > 0 && list.every(b => b.used <= b.size) && m.r8(end) === End && end < m.r24(AreaStart);
+    return (
+      list.length > 0 &&
+      list.every(b => b.used >= Header && b.used <= b.size) &&
+      m.r8(end) === End &&
+      end < m.r24(AreaStart)
+    );
   }
   /** 区画を初めから作る。 @param {number} area 区画に使える範囲の終わり。 */
   create(area) {

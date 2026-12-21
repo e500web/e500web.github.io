@@ -23,7 +23,6 @@ When you need exactly the behaviour of the real machine, run the emulator with [
 ## Timing
 
 - The time BASIC commands and calls from machine code take is matched to times measured on the real machine, but it is not the same. Games may run at a slightly different speed.
-  - Example: drawing a line with `LINE` after `WAIT 200` took about 25% longer than on the real machine.
 - When a program ends, or at `INPUT`, the prompt and the cursor may appear after a different time.
 - Keys typed while a program is running may be handled differently from the real machine.
 

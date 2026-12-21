@@ -247,6 +247,12 @@ void Csc62015::step() {
     auto pc = reg.x.p;
     reg.r.pc++;
     OpExec(pPC->Get_PC(pc));
+    // P, U and S are 20 bits wide; the instructions count them in 32 (U going
+    // below 0), and a state with P beyond them would not load.
+    // P・U・S は 20 ビット。命令は 32 ビットで数えるので（0 の U に積んだときなど）、ここで切る。
+    reg.x.p &= 0xfffff;
+    reg.x.u &= 0xfffff;
+    reg.x.s &= 0xfffff;
     if (afterPrefix && !prefixed) {
         pre_1 = 1;
         pre_2 = 1;

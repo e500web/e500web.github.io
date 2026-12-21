@@ -22,7 +22,6 @@ import { Keys } from "./keys.js";
 import { TextScreen } from "./screen.js";
 import { System } from "./system.js";
 
-const DebugBreak = 2;
 /** 割り込みのベクタ（RAM）。要因のビットの番号 × 3 を足す。 */
 const Vectors = 0xbfcc6;
 /** 割り込みの要因を調べる順（ISR のビットの番号）：受信、外部、送信、ON、キー、遅いタイマー、速いタイマー。 */
@@ -38,6 +37,8 @@ const MostLate = 6000;
 const TickLimit = 14000;
 /** 積める枠の数（割り込みの処理から戻らないプログラムで、増え続けないようにする）。 */
 const MostFrames = 24;
+/** 時間が進まないまま続けられる手順の数（ROM の番地へ飛び続けるプログラムで、ページを止めないようにする）。 */
+const MostStill = 1000;
 /** 状態の終わりに付ける、JavaScript の側の状態の印。 */
 const StateMark = "E5JS";
 /** その形の版。state() の形を変えたら 1 つ増やす（古い状態からは、RAM だけを引き継ぐ）。 */
@@ -67,7 +68,7 @@ export class BuiltinCore extends Core {
     /** 速いタイマーの割り込みの数。 */
     this.ticks = 0;
     /** まねていない ROM の番地が呼ばれた記録（番地）。 */
-    this.missed = [];
+    this.missed = new Set();
     this.screen = new TextScreen(this);
     this.keys = new Keys(this);
     this.system = new System(this);
@@ -200,18 +201,24 @@ export class BuiltinCore extends Core {
   /**
    * CPU を cycles サイクルまで動かす。Trap に来たら、そこで止まる。
    * @param {number} cycles
-   * @throws {Error} 未定義命令で止まったとき。
    */
   go(cycles) {
-    const result = this.mod._e500_debug_run(this.handle, Math.max(1, Math.min(cycles, 1000000)) | 0, 0, -1);
+    this.mod._e500_debug_run(this.handle, Math.max(1, Math.min(cycles, 1000000)) | 0, 0, -1);
     this.heap = this.mod.HEAPU8;
-    if (result !== 0 && result !== DebugBreak) super.run(0);
   }
   /** @override */
   run(cycles) {
     this.heap = this.mod.HEAPU8;
-    const end = this.cycles + (cycles | 0);
-    for (let left = cycles | 0; left > 0; left = end - this.cycles) this.step(left);
+    let now = this.cycles,
+      still = 0;
+    const end = now + (cycles | 0);
+    while (now < end) {
+      const before = now;
+      this.step(end - now);
+      now = this.cycles;
+      still = now === before ? still + 1 : 0;
+      if (still > MostStill) this.restart();
+    }
   }
   /**
    * 次に何かが起きるまで（長くて left サイクル）進める。
@@ -303,6 +310,9 @@ export class BuiltinCore extends Core {
   /** 枠をすべて捨て、BASIC のプロンプトから始める（まねていない ROM の番地が呼ばれたときなど）。 */
   restart() {
     this.frames = [];
+    // 壊れたベクタの割り込みが、すぐまた入らないようにする
+    this.wi8(Im.ISR, 0);
+    this.system.resetVectors();
     this.system.resetStacks();
     this.enter("main", this.basic.main());
   }
@@ -324,7 +334,7 @@ export class BuiltinCore extends Core {
       this.set(R.P, Stub.Return);
     } else if (p >= Trap.Device && p < Trap.Device + 40) this.iocs.enterDevice((p - Trap.Device) >> 2);
     else {
-      this.missed.push(p);
+      this.missed.add(p);
       this.restart();
     }
   }
@@ -359,6 +369,10 @@ export class BuiltinCore extends Core {
       this.interruptWork(cause);
       this.finishInterrupt(cause);
       this.set(R.P, Stub.ReturnInterrupt);
+      return;
+    }
+    if (vector === Trap.Interrupt) {
+      this.restart(); // ここへ戻り続けて、預けたレジスタで RAM を壊す
       return;
     }
     // プログラムの処理：レジスタを U に預けて呼ぶ。戻ると InterruptDone に来る。

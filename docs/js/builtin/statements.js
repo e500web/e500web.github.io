@@ -3,7 +3,7 @@
 //
 // 待つことのある文（PRINT、INPUT、BEEP、CALL など）はジェネレーターを返す。文の位置は basic.pos で、キーワードの
 // 後ろから始まり、文の終わりで止める。
-import { codesOf } from "./bytes.js";
+import { codesOf, upper } from "./bytes.js";
 import { keyBody } from "./blocks.js";
 import { input, pause, print, printUsing, read } from "./console.js";
 import { gcursor, gprint, line, pset } from "./drawing.js";
@@ -45,7 +45,18 @@ const Times = {
     RESUME: 0.4,
   },
   ...{ REM: 0.02, DATA: 0.35, READ: 4.3, RESTORE: 3.6, DIM: 14.9, ERASE: 6.8, CLEAR: 8, LET: 0.1, END: 12, STOP: 5 },
-  ...{ CLS: 19, LOCATE: 1.7, PSET: 2.8, PRESET: 2.8, LINE: 3, GCURSOR: 2, GPRINT: 2, POKE: 5.2, CALL: 5.2, BEEP: 1 },
+  ...{
+    CLS: 19,
+    LOCATE: 1.7,
+    PSET: 3.05,
+    PRESET: 3.05,
+    LINE: 4.9,
+    GCURSOR: 2,
+    GPRINT: 1.1,
+    POKE: 5.2,
+    CALL: 5.2,
+    BEEP: 1,
+  },
   ...{ WAIT: 1, RUN: 8, CONT: 4, NEW: 26, LIST: 110, KEY: 22, RANDOMIZE: 8, DEGREE: 1.6, RADIAN: 1.55, GRAD: 2 },
   ...{
     USING: 1.3,
@@ -228,7 +239,7 @@ function run(b) {
 }
 function* end(b) {
   b.needProgram();
-  b.m.files.closeAll();
+  b.m.files.finish();
   b.leaveLine();
   if (b.traceLine) yield* b.showTrace();
   b.finishProgram();
@@ -506,7 +517,7 @@ const useBlock = which => b => {
   const { m } = b,
     found = /^S1:([^.]{1,8})(?:\.(.{0,3}))?$/i.exec(b.expr.string());
   if (!found) throw new BasicError(Fault.BadDrive);
-  const name = (found[1].padEnd(8) + (found[2] ?? "").padEnd(3)).toUpperCase(),
+  const name = upper(found[1].padEnd(8) + (found[2] ?? "").padEnd(3)),
     old = which === "text" ? m.blocks.textName : m.blocks.dataName;
   if (!m.blocks.change(which, name)) throw new BasicError(Fault.OutOfMemory);
   if (which === "data" && name !== old) b.vars.reset();
@@ -570,6 +581,9 @@ export const Statements = new Map(
     LINE: line,
     GCURSOR: gcursor,
     GPRINT: gprint,
+    // 本体だけでは何も描かない
+    CIRCLE: b => b.skipStatement(),
+    PAINT: b => b.skipStatement(),
     POKE: poke,
     CALL: call,
     BTEXT$: useBlock("text"),

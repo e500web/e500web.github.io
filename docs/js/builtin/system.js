@@ -154,12 +154,13 @@ export class System {
     put(Sys.FontLow - 3, address3(Table.InsertGlyph), font(0), font(0x300), font(0x540), font(0xc0), font(0x3c0));
     put(Sys.DotMode, bytes("010002081800002804000000"), address3(Table.Headers), Array(16).fill(0xff));
     put(0xbfcb5, bytes("00000000002b04b0040050"), address3(Table.Matrix), back);
-    put(
-      0xbfcc6,
-      Array.from({ length: 8 }, (_, i) => address3(Trap.Vector + i * 4)),
-    );
+    this.resetVectors();
     put(0xbfd1d, bytes("021400000000000027015000000000000000ffffffff3c2102df04500103011a000000"));
     put(0xbfe40, Array(0xbf).fill(0x20)); // 純正もここを空白で埋めるだけで、プログラムが使える
+  }
+  /** 割り込みのベクタを、初めの値に戻す。 */
+  resetVectors() {
+    for (let i = 0; i < 8; i++) this.m.w24(0xbfcc6 + i * 3, Trap.Vector + i * 4);
   }
   /** 自動で電源を切るまでの時間を、初めに戻す。 */
   resetPowerOff() {

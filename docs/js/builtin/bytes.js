@@ -15,6 +15,9 @@ export function textOf(bytes) {
   return out;
 }
 
+/** 英字の小文字だけを大文字にする（toUpperCase() は、カナのコード B5h と DFh も別の文字に変える）。 @param {string} text */
+export const upper = text => text.replace(/[a-z]/g, c => c.toUpperCase());
+
 /** 数 → 3 バイト（下の桁が先）。 @param {number} v @returns {number[]} */
 export const le3 = v => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff];
 /** 並びの at から 3 バイトの数（下の桁が先）。 @param {ArrayLike<number>} b @param {number} at @returns {number} */
