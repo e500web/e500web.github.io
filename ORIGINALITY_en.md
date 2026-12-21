@@ -6,6 +6,7 @@ When it runs without a ROM, PokeComE500Web uses neither the program nor the font
 
 ## How it works
 
+- BASIC, IOCS and FCS are merely simulated in JavaScript.
 - What the ROM does (BASIC, the screen, keys, sound, IOCS, FCS, files) is written in JavaScript in `docs/js/builtin/`. It does not run ROM instructions; it does the work itself.
 - The CPU (the wasm core) runs only the machine-code programs the user loads, and a few short instruction sequences (18 bytes) that let time pass.
 - When a machine-code program calls a ROM entry, the CPU stops there, and JavaScript does the work and returns.

@@ -6,6 +6,7 @@ ROM なしで動かすとき、PokeComE500Web は純正 ROM のプログラム�
 
 ## 作り
 
+- BASIC および IOCS、FCS は、JavaScript でシミュレートしているだけにすぎません。
 - ROM の働き（BASIC、画面、キー、音、IOCS、FCS、ファイル）は、`docs/js/builtin/` の JavaScript に書いてあります。ROM の命令をまねて動かすのではなく、働きそのものを JavaScript で行います。
 - CPU（wasm のコア）が動かすのは、利用者が読み込んだ機械語のプログラムと、時間を過ごすための短い命令の並び（18 バイト）だけです。
 - 機械語のプログラムが ROM の入口を呼ぶと、CPU はそこで止まり、JavaScript が働きをまねてから戻します。

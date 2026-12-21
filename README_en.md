@@ -368,9 +368,13 @@ The known differences are listed in [DIFFERENCES_en.md](DIFFERENCES_en.md). When
 
 ## Evidence that Sharp's ROM is not used
 
+- BASIC, IOCS and FCS are merely simulated in JavaScript.
 - What the ROM does is written in JavaScript in `docs/js/builtin/`. The CPU runs only the machine-code programs you load.
 - No disassembly of the genuine ROM was looked at. The genuine ROM was used only to run it in the emulator and compare the screen, the contents of RAM and the timing.
 - The font was drawn without using the genuine one.
+- The ROM area does not hold the program of the genuine ROM. It holds only the font, the key tables, the device names, the entry addresses and a few short instructions; the rest is computed pseudo-random bytes.
+- That is why programs that call addresses inside the ROM directly, or read what is in the ROM, do not run. Functions that were not made, such as the main menu and the calculator, are not there either.
+- Neither the repository nor the files served contain the genuine ROM, and the page does not fetch a ROM from anywhere. A ROM is used only when the user chooses their own.
 
 How it was made, what it is based on and what is kept the same are in [ORIGINALITY_en.md](ORIGINALITY_en.md).
 
