@@ -4,10 +4,10 @@
 // 呼び方は技術資料のとおり：(CL) が装置、(CH) がドライブ、IL が命令、ほかの引数は A、B、X、Y と内部 RAM（BL〜DI）。
 // 成功は C = 0、失敗は C = 1 と A = エラーの番号。命令ごとの時間は、実機の ROM で測った値に合わせる。
 import { codesOf, textOf, upper } from "./bytes.js";
-import { Stub, Trap } from "./image.js";
+import { Trap } from "./image.js";
 import { calculate } from "./calc.js";
 import { functionKey } from "./keys.js";
-import { Carry, Im, R, Tick, Zero, ms } from "./cpu.js";
+import { Im, R, Tick, ms } from "./cpu.js";
 import { Columns, MostDrawTime, Rows, Sys } from "./screen.js";
 
 /** ヘッダの並びの初めの番地がある所と、並びの終わりの印。 */
@@ -102,18 +102,12 @@ export class Iocs {
       imem = Array.from({ length: 12 }, (_, i) => m.i8(Im.BL + i)),
       result = work(call),
       generator = result && typeof result === "object" ? result : null;
-    const done = () => {
-      m.set(R.BA, (call.b << 8) | (call.a & 0xff));
-      if (keepI) m.set(R.I, call.i);
-      m.set(R.X, call.x);
-      m.set(R.Y, call.y);
-      m.set(R.F, (m.reg(R.F) & ~(Carry | Zero)) | (call.c ? Carry : 0) | (call.z ? Zero : 0));
-      m.set(R.P, Stub.Return);
-    };
+    call.keepI = keepI;
     m.enter("iocs", generator, {
       until: m.cycles + (typeof result === "number" ? result : 100),
-      done,
-      saved: { trap, regs, imem },
+      done: () => m.returnCall(call),
+      // 働きがもう済んでいれば、結果も覚える（戻したあと、ファイルにもう一度書いたりしないように）
+      saved: { trap, regs, imem, result: generator ? null : { ...call } },
     });
   }
   /** 失敗の結果にする。 */
@@ -261,7 +255,7 @@ export class Iocs {
         return ms(1.2);
       case 0x41:
       case 0x57:
-        if (row >= Rows || col >= (command === 0x41 ? m.r8(Sys.WindowW) : Columns)) call.c = 1;
+        if (row >= Rows || col >= Math.min(command === 0x41 ? m.r8(Sys.WindowW) : Columns, Columns)) call.c = 1;
         else this.putNext(call.a);
         return time;
       case 0x42: {

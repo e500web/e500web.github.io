@@ -55,7 +55,8 @@ export class Disk {
       rename(from, to);
       this.note(nameIn(to));
       if (!from.endsWith(Temporary)) this.note(nameIn(from));
-      else if (!this.files && SaveCommands.includes(this.command())) this.savedNames.add(nameIn(to));
+      else if (!this.files && !this.mod.diskOutside && SaveCommands.includes(this.command()))
+        this.savedNames.add(nameIn(to));
     };
     FS.unlink = path => {
       unlink(path);
@@ -119,7 +120,7 @@ export class Disk {
     const size = Folder.length + 1,
       path = this.mod._malloc(size);
     this.mod.stringToUTF8(Folder, path, size);
-    const ok = this.mod._e500_disk_mount(core.handle, path, 0);
+    const ok = core.outside(() => this.mod._e500_disk_mount(core.handle, path, 0));
     this.mod._free(path);
     if (!ok) throw new Error(tr("ポケットディスクをつなげません。", "Could not connect the pocket disk."));
     this.handle = core.handle;

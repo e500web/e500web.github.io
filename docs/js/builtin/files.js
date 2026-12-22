@@ -320,7 +320,7 @@ const FirstHandle = 3,
   MostOpen = 2,
   MostDiskOpen = 6;
 /** 機械語が見る、ハンドルの表。 */
-const HandleTable = 0xbfc6d;
+export const HandleTable = 0xbfc6d;
 /** S1: を書き足すときに増やせる大きさ。 */
 const AppendRoom = 0x400;
 /** 数の項目の桁と、INPUT # の文字列の長さの上限。 */

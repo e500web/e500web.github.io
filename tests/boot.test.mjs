@@ -33,12 +33,28 @@ const t0 = performance.now();
 sec(2);
 console.log("boot", (performance.now() - t0).toFixed(0), "ms for 2 s");
 console.log(art(core));
+// 純正の ROM は、RAM が空だと PF1 を待つ（PF1 で RAM を初めの形にして、メインメニューへ進む）
+if (!(modeOf(core) & 6)) {
+  input.tap(Codes.F1);
+  sec(5);
+}
 if (!(modeOf(core) & 2)) input.tap(Codes.BASIC);
 sec(1);
-input.paste("PRINT 1+2\n");
-while (!input.idle) sec(0.1);
-sec(0.5);
-console.log(art(core));
+/** 画面を消して 1 行打ち、2 行目（答えの行）の絵を返す。 @param {string} line */
+function answer(line) {
+  input.paste(`CLS\n${line}\n`);
+  while (!input.idle) sec(0.1);
+  sec(0.5);
+  console.log(art(core));
+  return art(core).split("\n").slice(8, 16).join("\n");
+}
+const sum = answer("PRINT 1+2"),
+  three = answer("PRINT 3");
+if (!sum.includes("#") || sum !== three) {
+  console.log("FAIL PRINT 1+2 の答えが 3 と同じ絵にならない");
+  process.exit(1);
+}
+console.log("ok   PRINT 1+2 は 3");
 const t1 = performance.now();
 sec(10);
 console.log("speed", (10000 / (performance.now() - t1)).toFixed(1), "x real time");

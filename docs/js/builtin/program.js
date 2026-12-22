@@ -37,7 +37,7 @@ export class Program {
   }
   /** プログラムの終わりか。 @param {number} at 行の番地。 */
   atEnd(at) {
-    return this.m.r8(at) === 0xff;
+    return this.m.r8(at) === 0xff || this.m.r8(at + 2) === 0; // 長さ 0 の行（POKE で壊したもの）も、そこで終わり
   }
   /** 次の行の番地。 */
   next(at) {
@@ -49,7 +49,7 @@ export class Program {
   }
   /** 行の番地を順に返す。 @param {number} [from] */
   *lines(from = this.first) {
-    for (let at = from; !this.atEnd(at) && this.m.r8(at + 2) > 0; at = this.next(at)) yield at;
+    for (let at = from; !this.atEnd(at); at = this.next(at)) yield at;
   }
   /** number 以上の最初の行の番地（なければ終わりの FF の番地）。 */
   find(number) {
@@ -74,7 +74,7 @@ export class Program {
   }
   /** 行の中間コード（0D はない）。 */
   body(at) {
-    return this.m.read(at + 3, this.m.r8(at + 2) - 1);
+    return this.m.read(at + 3, Math.max(0, this.m.r8(at + 2) - 1));
   }
   /** 行を LIST の形の文字にする。 */
   text(at) {

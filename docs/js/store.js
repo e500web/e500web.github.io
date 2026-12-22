@@ -106,8 +106,13 @@ export const remove = key => setAll([[key, undefined]]);
  */
 export async function entries(prefix) {
   const range = IDBKeyRange.bound(prefix, prefix + "\uffff"),
-    keys = await transact("readonly", s => s.getAllKeys(range));
-  return Promise.all(keys.map(async key => [key.slice(prefix.length), await read(key)]));
+    found = {};
+  // 名前と値を同じトランザクションで読む（間でほかのタブが消しても、組がずれない）。どちらも名前の順に並ぶ。
+  await transact("readonly", s => {
+    found.keys = s.getAllKeys(range);
+    found.values = s.getAll(range);
+  });
+  return found.keys.result.map((key, i) => [key.slice(prefix.length), found.values.result[i]]);
 }
 
 /**

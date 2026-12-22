@@ -108,7 +108,9 @@ function* items(b) {
   }
   while (!b.atEnd()) {
     if (!format && expr.word(T.USING)) {
-      format = parseFormat(expr.string());
+      const text = yield* value(b); // INPUT$ でもキーを待てるように
+      if (typeof text !== "string") throw new BasicError(Fault.Type);
+      format = parseFormat(text);
       expr.expect(Semicolon);
       b.cost += ms(FormatTime);
       if (b.atEnd()) {
@@ -257,8 +259,9 @@ function dataItem(b, isText) {
   used += /^ */.exec(text.slice(used))[0].length;
   const after = text[used];
   if (after !== undefined && after !== "," && after !== ":") {
-    b.line = data.line; // 余りがあれば、DATA の行のエラーになる
-    syntax();
+    const error = new BasicError(Fault.Syntax);
+    error.line = data.line; // 余りがあれば、DATA の行のエラーになる（RESUME は READ に戻る）
+    throw error;
   }
   data.pos += used + (after === "," ? 1 : 0);
   data.scan = after !== ",";

@@ -13,7 +13,7 @@
 import { Core } from "../core.js";
 import { Basic } from "./basic.js";
 import { Blocks } from "./blocks.js";
-import { Im, PowerOff, R, Tick } from "./cpu.js";
+import { Carry, Im, PowerOff, R, Tick, Zero } from "./cpu.js";
 import { Fcs } from "./fcs.js";
 import { Files } from "./files.js";
 import { RomStart, Stub, Trap, WaitEnd, buildImage, trapAddresses } from "./image.js";
@@ -485,6 +485,18 @@ export class BuiltinCore extends Core {
     return true;
   }
   /**
+   * IOCS や FCS の結果をレジスタに置いて、呼んだところへ戻る。
+   * @param {object} call 結果（a、b、i、x、y、c、z と、I も返すかの keepI）。
+   */
+  returnCall(call) {
+    this.set(R.BA, (call.b << 8) | (call.a & 0xff));
+    if (call.keepI) this.set(R.I, call.i);
+    this.set(R.X, call.x);
+    this.set(R.Y, call.y);
+    this.set(R.F, (this.reg(R.F) & ~(Carry | Zero)) | (call.c ? Carry : 0) | (call.z ? Zero : 0));
+    this.set(R.P, Stub.Return);
+  }
+  /**
    * 保存した枠を作り直す。働きの途中は保存できないので、BASIC は文の初めから、IOCS は呼ばれたところからやり直す。
    * @param {object[]} saved snapshot() が覚えたもの。
    */
@@ -498,6 +510,10 @@ export class BuiltinCore extends Core {
       else if (kind === "iocs") {
         // 呼ばれたときのレジスタに戻し、入口からやり直す
         if (p < Stub.Work || p >= WaitEnd) continue;
+        if (call.result) {
+          this.returnCall(call.result); // 済んだ働きは、待ちだけを省いて戻る
+          break;
+        }
         for (const [id, value] of Object.entries(call.regs)) this.set(Number(id), value);
         call.imem.forEach((v, i) => this.wi8(Im.BL + i, v));
         this.set(R.P, call.trap);

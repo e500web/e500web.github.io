@@ -29,6 +29,8 @@ const TextName = 0x73,
 
 /** プログラムのない TEXT の区画の中身。 */
 export const EmptyText = [0xff, 0, 0, 0, 0x34, 0, 0, 0x35, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0d, 0xff];
+/** PF キーの文字列の区画の名前。 */
+export const FunctionBlock = "FUNCKEY    ";
 /** 起動したときの、PF キーの文字列。 */
 const FirstKeys = ["RUN ", "LIST ", "CONT ", "SAVE ", "LOAD ", "INPUT ", "PRINT ", "GOTO ", "GOSUB ", "RETURN "];
 
@@ -75,9 +77,10 @@ export class Blocks {
     const { m } = this,
       out = [];
     for (let at = this.first; at < 0xbfc00 && out.length < 100 && m.r8(at) === Mark;) {
-      const size = m.r24(at + SizeAt);
-      if (size < Header) break;
-      out.push({ at, size, used: m.r24(at + UsedAt), name: textOf(m.read(at + 1, 11)) });
+      const size = m.r24(at + SizeAt),
+        used = m.r24(at + UsedAt);
+      if (size < Header || used < Header || used > size) break; // 壊れた頭から先は、ないものとする
+      out.push({ at, size, used, name: textOf(m.read(at + 1, 11)) });
       at += size;
     }
     return out;
@@ -163,7 +166,7 @@ export class Blocks {
       if (!this.find(this.dataName)) missing.push(this.empty("data", this.dataName));
       if (!this.find(this.textName)) missing.push(this.empty("text", this.textName));
       for (const [name, body] of [
-        ["FUNCKEY    ", keyBody(FirstKeys)],
+        [FunctionBlock, keyBody(FirstKeys)],
         ["AER        ", [0xff, 0, 4, 1, 0xff]],
       ])
         if (!this.find(name)) missing.push({ bytes: makeBlock(name, body), name });

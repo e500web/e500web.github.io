@@ -59,8 +59,7 @@ $("romFile").addEventListener("change", async () => {
     return;
   }
   await saveState();
-  await store.set("ownRom", { name: file.name, bytes: bytes.buffer });
-  if ((await store.get("ownRom"))?.name !== file.name) {
+  if (!(await store.set("ownRom", { name: file.name, bytes: bytes.buffer }))) {
     $("romMsg").textContent = tr(
       "ROM をこの端末に保存できませんでした（空きが足りないか、ブラウザが保存を許していません）。",
       "Could not save the ROM on this device (not enough space, or the browser does not allow saving).",

@@ -4,7 +4,7 @@
 // 待つことのある文（PRINT、INPUT、BEEP、CALL など）はジェネレーターを返す。文の位置は basic.pos で、キーワードの
 // 後ろから始まり、文の終わりで止める。
 import { codesOf, upper } from "./bytes.js";
-import { keyBody } from "./blocks.js";
+import { FunctionBlock, keyBody } from "./blocks.js";
 import { input, pause, print, printUsing, read } from "./console.js";
 import { gcursor, gprint, line, pset } from "./drawing.js";
 import { BasicError, Fault, Finish, syntax } from "./errors.js";
@@ -26,8 +26,7 @@ const ToneBits = 0x30,
 /** 音程と長さを省いたときの値。 */
 const UsualPitch = 12,
   UsualLength = 583;
-const FunctionBlock = "FUNCKEY    ",
-  MostKeyText = 31;
+const MostKeyText = 31;
 
 /** 文の初めに数える時間（ミリ秒）。式の時間は、式が別に数える。 */
 const Times = {
@@ -80,7 +79,10 @@ const byte = b => b.expr.integer(0, 255);
 
 // ---- 飛ぶ、繰り返す ----------------------------------------------------------------------------
 /** 次が飛び先の形（行番号、*ラベル、"ラベル"）か。 */
-const atTarget = b => [Mark.Line, Star, Quote, 0].includes(b.expr.peek());
+const atTarget = b => {
+  const code = b.expr.peek();
+  return code < 4 || [Mark.Line, Star, Quote].includes(code); // 0〜3 は行の位置に変わった飛び先
+};
 
 function goto_(b) {
   b.needMode(1);
@@ -331,7 +333,7 @@ function renum(b) {
     }
   }
   b.program.renumber(fresh, old, step);
-  b.cont = b.data = null;
+  b.cont = b.data = b.resuming = null; // 行が動いたので、戻る所も消す
   b.stack = [];
 }
 function delete_(b) {
@@ -355,7 +357,7 @@ function delete_(b) {
   if (!b.atEnd()) syntax();
   if (from > to) throw new BasicError(Fault.BadLine);
   program.remove(from, to);
-  b.cont = b.data = null;
+  b.cont = b.data = b.resuming = null; // 行が動いたので、戻る所も消す
   b.stack = [];
 }
 
@@ -487,7 +489,8 @@ function key(b) {
     m.keys.type(codesOf(text));
     return;
   }
-  if (text.length > MostKeyText) throw new BasicError(Fault.IllegalCall);
+  // FFh は区画の中で語の区切りなので、入れると次の語がずれる
+  if (text.length > MostKeyText || text.includes("\xff")) throw new BasicError(Fault.IllegalCall);
   const words = b.keyWords;
   if (!words) throw new BasicError(Fault.OutOfMemory);
   words[n - 1] = text;

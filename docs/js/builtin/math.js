@@ -320,7 +320,8 @@ export function root(y, x) {
     const r = root(negate(y), x);
     return odd || isOdd(inverse) ? negate(r) : r;
   }
-  const scale = Scale + 10,
+  // とても小さい x でも 0 にならない桁で割る（ふつうの x は、いつもの桁のまま）
+  const scale = Scale + 10 + Math.max(0, -x.e - Scale),
     double = x.double || y.double,
     { one } = constantsOf(scale);
   return expResult((lnOf(y, scale) * one) / toFixed(x, scale), scale, double);

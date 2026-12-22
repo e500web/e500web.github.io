@@ -387,5 +387,79 @@ check(
 check("CIRCLE は、エラーにならず何も描かない", drawn("CIRCLE (9,9),5:PSET (0,0)")[0], "#.......................");
 check("PSET に S は付けられない", drawn("PSET (0,0),S").length && direct("PSET (0,0),S"), ["Syntax error"]);
 
+// コードレビューで見つかったもの
+check("とても小さい数で ROT しても止まらない", direct("PRINT 2 ROT 1E-71"), ["Overflow"]);
+check("負のとても小さい数で ROT", trimmed(direct("PRINT -2 ROT -1E-80")), ["0"]);
+type("POKE &HBFC9D,255");
+machineCode(
+  [...mv(0xd4, 45), ...mv(0xd5, 0), ...mv(0xd6, 0), ...mv(0xd7, 0), 0x08, 0x41, 0x09, 0x41].concat([
+    0x05, 0xe8, 0xff, 0x0f, 0x07,
+  ]),
+); // IOCS 41h：窓の幅が 40 より大きくても、40 桁目から先には書かない
+alive("窓の幅が画面より大きくても動く");
+type("POKE &HBFC9D,40");
+direct('KEY 3,"THREE"');
+check("KEY の文字列に CHR$ 255 は入れられない", direct('KEY 1,"A"+CHR$ 255+"B"'), ["Illegal function call"]);
+check("CHR$ 255 で、ほかの PF キーがずれない", core.basic.keyWords?.[2], "THREE");
+run(['10 PRINT "A";USING INPUT$ 2;5'], 0.5);
+core.keys.feed.push(35, 35);
+sec(1);
+check("PRINT USING の書式を INPUT$ で読む", trimmed(rows()).filter(Boolean), ["A 5", ">"]);
+check(
+  "DATA の行のエラーから RESUME NEXT で、READ の後ろへ戻る",
+  trimmed(run(["10 ON ERROR GOTO 100", '20 READ A:PRINT "BACK"', "30 END", "50 DATA 1X", "100 PRINT ERL:RESUME NEXT"])),
+  ["50", "BACK"],
+);
+program(["10 ON ERROR GOTO 100", "20 A=1/0", "30 END", "100 STOP"]);
+type("RUN", 1);
+input.tap(Codes.BASIC); // PRO モードで行を足す
+sec(1);
+type("5 REM", 0.5);
+check("エラーの処理の途中で行を直したら、戻る所を消す", core.basic.resuming, null);
+input.tap(Codes.BASIC);
+sec(1);
+program(["10 PRINT 1", "20 PRINT 2", "30 PRINT 3"]);
+core.w8(core.basic.program.next(core.basic.program.first) + 2, 0); // 2 行目の長さを 0 にする（POKE で壊したもの）
+input.tap(Codes.BASIC); // LIST は PRO モードで
+sec(1);
+type("LIST", 1);
+check("長さ 0 の行で、プログラムは終わる", trimmed(rows()).filter(Boolean), ["10:PRINT 1"]);
+input.tap(Codes.BASIC);
+sec(1);
+alive("長さ 0 の行があっても LIST できる");
+const aer = core.blocks.list().find(b => b.name.startsWith("AER"));
+if (aer) core.w24(aer.at + 0x16, 0); // 区画の、使っている大きさを 0 にする
+core.write(0xb9100, new TextEncoder().encode("S1:AER        "));
+machineCode([0x0c, 0x00, 0x91, 0x0b, 0x09, 1, 0x08, 1, 0x05, 0xe4, 0xff, 0x0f, 0x07]); // FCS 01h：開く
+alive("区画の頭が壊れていても、FCS で開こうとしても動く");
+core.reset(false);
+sec(2);
+
+// FCS で書いた後の待ちの途中で保存して戻しても、もう一度は書かない
+core.write(0xb9100, new TextEncoder().encode("X:T       DAT"));
+core.write(0xb9200, new TextEncoder().encode("ABCD"));
+const fcs = il => [0x09, il, 0x05, 0xe4, 0xff, 0x0f];
+const write4 = [0x0c, 0x00, 0x92, 0x0b, 0x0d, 4, 0, 0, ...fcs(4)];
+core.write(
+  0xb9000,
+  Uint8Array.from([0x0c, 0x00, 0x91, 0x0b, ...fcs(0), ...write4, ...write4, ...write4, ...fcs(2), 0x07]),
+);
+input.paste("CALL &HB9000\n");
+let swapped = false;
+for (let i = 0; i < 200000 && !swapped; i++) {
+  input.run(200);
+  const top = core.frames.at(-1),
+    file = core.files.open[0];
+  if (top?.kind === "iocs" && file?.data.length === 4 && top.until > core.cycles) {
+    const state = core.snapshot();
+    core.dispose();
+    core = makeCore();
+    disk.mount(core);
+    swapped = core.restore(state);
+  }
+}
+sec(2);
+check("書き終えた FCS を戻しても、書き直さない", [swapped, disk.read("T.DAT")?.bytes.length], [true, 12]);
+
 console.log(failed ? "FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

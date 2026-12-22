@@ -413,6 +413,7 @@ node tests/boot.test.mjs
 node tests/builtin.test.mjs
 node tests/loader.test.mjs
 node tests/disk.test.mjs
+node tests/ce140f.test.mjs
 node tests/qr.test.mjs
 node tests/files.test.mjs
 node tests/afterimage.test.mjs

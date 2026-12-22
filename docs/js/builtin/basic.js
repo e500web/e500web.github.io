@@ -3,10 +3,11 @@
 //
 // 実行の位置（pos）は RAM の番地で、中間コードを毎回 RAM から読む（機械語がプログラムを書き換えることがある）。
 // 区画が動いたときは moved() が呼ばれるので、番地を持つものをすべて直す。
+import { FunctionBlock } from "./blocks.js";
 import { codesOf, textOf } from "./bytes.js";
 import { Editor, readLine } from "./editor.js";
 import { BasicError, Fault, Finish, syntax } from "./errors.js";
-import { Expressions, NeedKeys } from "./expr.js";
+import { AngleUnit, Expressions, NeedKeys } from "./expr.js";
 import { Code, Lamp, functionKey } from "./keys.js";
 import { ListView } from "./listview.js";
 import { Im, Mode, R, Tick, ms } from "./cpu.js";
@@ -23,13 +24,11 @@ const Comma = 0x2c;
 /** 表示シンボル（Sys.Mode）のビット。 */
 const Busy = 1,
   Double = 8;
-const AngleUnit = 0xbfc5c;
 /** BASIC の作業域の中の、WAIT の値。 */
 const WaitAt = 0x8a;
 /** FOR と GOSUB の枠の大きさの合計の上限と、枠の大きさ（実機と同じだけ重ねられるようにする）。 */
 const MostNesting = 252,
   FrameSize = { for: 24, gosub: 7 };
-const FunctionBlock = "FUNCKEY    ";
 
 /** BASIC。 */
 export class Basic {
@@ -285,7 +284,7 @@ export class Basic {
   store(number, body) {
     const { program, view, editor } = this;
     program.store(number, body);
-    this.cont = this.data = null;
+    this.cont = this.data = this.resuming = null; // 行が動いたので、戻る所も消す
     this.stack = [];
     let at = program.find(number);
     if (program.atEnd(at)) at = program.previous(at) ?? at;
@@ -327,8 +326,8 @@ export class Basic {
           return;
         }
         if (!(error instanceof BasicError)) throw error;
-        if (!this.handle(error.number)) {
-          this.report(error.number);
+        if (!this.handle(error.number, error.line)) {
+          this.report(error.number, error.line);
           return;
         }
       }
@@ -479,7 +478,8 @@ export class Basic {
         while (expr.byte(this.pos) !== 0x22 && expr.byte(this.pos) !== Mark.End);
         if (expr.byte(this.pos) === 0x22) this.pos++;
       } else if (code === Mark.Number) this.pos += expr.byte(this.pos + 1) & 1 ? 13 : 8;
-      else if (code === Mark.Line || code === Mark.Label) this.pos += 3;
+      else if (code === Mark.Line || code === Mark.Label || code < 4)
+        this.pos += 3; // 0〜3 は行の位置に変わった飛び先
       else if (code === Mark.Keyword || code === Mark.Skip) this.pos += 2;
       else this.pos++;
     }
@@ -619,7 +619,7 @@ export class Basic {
     }
     if (code < 4) {
       this.pos += 3;
-      return m.i24(Im.Text) + m.r16(this.pos - 2) + 1;
+      return m.i24(Im.Text) + ((code << 16) | m.r16(this.pos - 2)) + 1; // code は位置の上の桁
     }
     if (code === 0x2a) {
       this.pos++;
@@ -628,7 +628,7 @@ export class Basic {
       const start = this.pos;
       this.skipLabel();
       this.cost += ms(0.35);
-      if (mark < 4) return m.i24(Im.Text) + m.r16(start - 2) + 1;
+      if (mark < 4) return m.i24(Im.Text) + ((mark << 16) | m.r16(start - 2)) + 1;
       return this.findLabel(0x2a, [...m.read(start, this.pos - start)]);
     }
     const value = expr.logic();
@@ -674,19 +674,26 @@ export class Basic {
   }
 
   // ---- 終わり、エラー、中断 --------------------------------------------------------------------
-  /** ON ERROR GOTO があれば、そこへ飛ぶ。 @returns {boolean} 飛んだか。 */
-  handle(number) {
+  /**
+   * ON ERROR GOTO があれば、そこへ飛ぶ。
+   * @param {number} number エラーの番号。 @param {number} [errorLine] エラーになった行（ERL。ふつうは今の行）。
+   * @returns {boolean} 飛んだか。
+   */
+  handle(number, errorLine = this.line) {
     if (!this.running || number < 2 || !this.line) return false;
     const { program } = this;
-    this.lastError = { number, line: program.number(this.line) };
+    this.lastError = { number, line: program.number(errorLine) };
     if (this.resuming || !this.handler) return false;
     const at = program.find(this.handler);
     if (program.atEnd(at) || program.number(at) !== this.handler) return false;
-    this.resuming = { number: this.lastError.line, offset: this.stmt - this.line };
+    this.resuming = { number: program.number(this.line), offset: this.stmt - this.line }; // ERL ではなく、今の行に戻る
     return this.enterLine(at);
   }
-  /** エラーを出して止まる。 @param {number} number 0 は Break、1 は画面を消すだけ。 */
-  report(number) {
+  /**
+   * エラーを出して止まる。
+   * @param {number} number 0 は Break、1 は画面を消すだけ。 @param {number} [at] 「in」で出す行（ふつうは今の行）。
+   */
+  report(number, at = this.line) {
     const { screen } = this.m;
     this.auto = false;
     this.expr.source = null;
@@ -701,7 +708,7 @@ export class Basic {
       return;
     }
     if (screen.x) screen.newline();
-    const line = this.line ? `${this.program.number(this.line)} ` : "Program";
+    const line = at ? `${this.program.number(at)} ` : "Program";
     screen.print((number ? (Errors[number] ?? "Error") : "Break") + (this.running ? ` in ${line}` : ""));
     screen.newline();
     this.mark = false;

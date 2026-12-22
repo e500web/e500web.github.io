@@ -20,6 +20,8 @@ export async function startOffline() {
   const worker = navigator.serviceWorker;
   if (!worker || /^(?:localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
   worker.ready.then(() => ($("offlineReady").hidden = false));
+  // ほかのタブで新しい版に切り替えたら、このタブも古いファイルのままなので、読み直しを勧める
+  if (worker.controller) worker.addEventListener("controllerchange", () => ($("update").hidden = false));
   try {
     registration = await worker.register("sw.js");
     showUpdate();

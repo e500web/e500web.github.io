@@ -1,6 +1,7 @@
 // オフラインで使うファイルの一覧（docs/sw.js の Files と Version）を作り直す。docs/ の中を変えたら実行する：
 //   node tools/offline.mjs
 // tests/files.test.mjs も、この一覧が合っているかを確かめるのに使う。
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -13,6 +14,24 @@ const Begin = "// ---- ここから（tools/offline.mjs が書く） ----\n",
 /** 入れないファイル：Service Worker 自身と、ページの中では使わないアイコン。 */
 const skipped = name => name === "sw.js" || name === ".nojekyll" || /\.(?:png|ico)$/.test(name);
 
+/**
+ * git が無視するファイル（.gitignore）を除くための、公開されうるファイルの名前。git の外なら null（全部入れる）。
+ * @param {string} docs docs/ のパス。
+ * @returns {Set<string> | null}
+ */
+function published(docs) {
+  try {
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      cwd: docs,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return new Set(out.split("\0").filter(Boolean));
+  } catch {
+    return null;
+  }
+}
+
 const digest = (bytes, encoding) => createHash("sha256").update(bytes).digest(encoding);
 
 /**
@@ -21,15 +40,16 @@ const digest = (bytes, encoding) => createHash("sha256").update(bytes).digest(en
  * @returns {string}
  */
 export function offlineWorker(docs) {
-  const names = readdirSync(docs, { recursive: true, withFileTypes: true })
-    .filter(entry => entry.isFile())
-    .map(entry =>
-      join(entry.parentPath ?? entry.path, entry.name)
-        .slice(resolve(docs).length + 1)
-        .replaceAll("\\", "/"),
-    )
-    .filter(name => !skipped(name))
-    .sort();
+  const shown = published(docs),
+    names = readdirSync(docs, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry =>
+        join(entry.parentPath ?? entry.path, entry.name)
+          .slice(resolve(docs).length + 1)
+          .replaceAll("\\", "/"),
+      )
+      .filter(name => !skipped(name) && (!shown || shown.has(name)))
+      .sort();
   const lines = names.map(name => {
     let bytes = readFileSync(join(docs, name));
     // 公開されるのは、改行を LF にした中身（.gitattributes）。

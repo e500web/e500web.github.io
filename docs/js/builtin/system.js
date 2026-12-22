@@ -4,8 +4,8 @@
 // RAM の置き方（上から）：システム領域 BFC00h〜、機械語エリア、IOCS の作業域、BASIC の作業域、S スタック、
 // U スタック、名前付きの区画の鎖（blocks.js）。作業域の場所は BFCDEh からの 21 個のポインタにあり、機械語エリアを
 // 広げると、その下のものがそろって下がる。
-import { codesOf } from "./bytes.js";
-import { Devices, KeyTableSize, Table, Trap, address3 } from "./image.js";
+import { codesOf, le3 } from "./bytes.js";
+import { KeyTableSize, Table, Trap } from "./image.js";
 import { Im, R } from "./cpu.js";
 import { Sys } from "./screen.js";
 
@@ -139,9 +139,9 @@ export class System {
   systemArea() {
     const { m } = this,
       put = (at, ...items) => m.store(at, items.flat(Infinity));
-    const key = i => address3(Table.Keys + i * KeyTableSize),
-      back = address3(0xf0020);
-    const font = offset => address3(Table.Font + offset);
+    const key = i => le3(Table.Keys + i * KeyTableSize),
+      back = le3(0xf0020);
+    const font = offset => le3(Table.Font + offset);
     put(0xbfc00, bytes("000000000000000030" + "00000c400001000004000000"));
     m.w24(0xbfc15, m.ramStart);
     m.w16(0xbfc18, m.ramSize / 2048);
@@ -151,9 +151,9 @@ export class System {
     put(0xbfc46, codesOf("FUNCKEY    "), 0, 2);
     put(0xbfc56, 0, back, bytes("ca0099005729577951308200".slice(0, 22)));
     put(0xbfc6a, back, 0, 1, 2, Array(13).fill(0xff), codesOf("X:    "), 0);
-    put(Sys.FontLow - 3, address3(Table.InsertGlyph), font(0), font(0x300), font(0x540), font(0xc0), font(0x3c0));
-    put(Sys.DotMode, bytes("010002081800002804000000"), address3(Table.Headers), Array(16).fill(0xff));
-    put(0xbfcb5, bytes("00000000002b04b0040050"), address3(Table.Matrix), back);
+    put(Sys.FontLow - 3, le3(Table.InsertGlyph), font(0), font(0x300), font(0x540), font(0xc0), font(0x3c0));
+    put(Sys.DotMode, bytes("010002081800002804000000"), le3(Table.Headers), Array(16).fill(0xff));
+    put(0xbfcb5, bytes("00000000002b04b0040050"), le3(Table.Matrix), back);
     this.resetVectors();
     put(0xbfd1d, bytes("021400000000000027015000000000000000ffffffff3c2102df04500103011a000000"));
     put(0xbfe40, Array(0xbf).fill(0x20)); // 純正もここを空白で埋めるだけで、プログラムが使える
@@ -233,5 +233,3 @@ export class System {
     return true;
   }
 }
-
-export { Devices };

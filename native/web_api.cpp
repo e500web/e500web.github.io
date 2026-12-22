@@ -2,37 +2,10 @@
 // Web 版だけが使う追加の公開 API。コアのファイル（machine.cpp など）は Windows 版のコピーのまま変えず、
 // 足りないものだけをここに置く。
 #include "machine.h"
-#include <cstring>
 
 #define API extern "C" __attribute__((visibility("default"), used))
 
 extern "C" int e500_save(Machine *m, BYTE *out, int size); // native/machine.cpp
-
-// 内部 RAM（256 バイト）の at から length バイトを書き込む。BAS の直接読み込みで、ROM がプログラムの区画の場所を
-// 持つ CBh〜CDh を直すのに使う（Windows 版は状態保存を書き換えて同じことをしている）。成功で 1。
-/// <summary>
-/// CPU の内部 RAM（256 バイト）の <paramref name="at"/> から <paramref name="length"/> バイトを書き込む。
-/// </summary>
-/// <remarks>
-/// JavaScript の <c>Core.writeImem</c>（docs/js/core.js）から呼ぶ。BAS を RAM に直接入れるとき、
-/// プログラムの区画の番地（CBh〜CDh の 3 バイト）を書き換えるのに使う。
-/// 範囲を確かめてからそのまま書くだけで、CPU やほかの装置の状態は変えない。
-/// <paramref name="length"/> が 0 なら何も書かずに 1 を返す。
-/// </remarks>
-/// <param name="m"><c>e500_create</c>・<c>e500_create_config</c> で作った本体。null なら失敗。</param>
-/// <param name="at">書き始める内部 RAM の番地（0〜255）。</param>
-/// <param name="data">書き込むバイト列（<paramref name="length"/> バイト）。null なら失敗。</param>
-/// <param name="length">書き込むバイト数。0 以上で、<paramref name="at"/> + <paramref name="length"/> が 256 以下。</param>
-/// <returns>
-/// 書き込んだら 1。<paramref name="m"/> か <paramref name="data"/> が null、<paramref name="at"/> か
-/// <paramref name="length"/> が負、または範囲が 256 バイトを超えるときは、何も書かずに 0。
-/// </returns>
-API int e500_write_imem(Machine *m, int at, const BYTE *data, int length) {
-    if (!m || !data || at < 0 || length < 0 || at + length > 256)
-        return 0;
-    std::memcpy(m->cpu.imem + at, data, length);
-    return 1;
-}
 
 // 開いているファイルの番号は Ce140f の中だけのもの（private）で、コアのファイルは変えない。
 // 明示的な実体化では private の名前も使えるので、メンバーへのポインタをここで取り出す。
@@ -54,9 +27,32 @@ struct FilesOf {
 struct FlushOf {
     friend constexpr auto memberOf(FlushOf);
 };
+/// <summary><c>Ce140f::lastActivity</c>（最後にバスが動いたサイクル数）を表す印。</summary>
+struct ActivityOf {
+    friend constexpr auto memberOf(ActivityOf);
+};
 template struct Expose<TransferOf, &Ce140f::transfer>;
+template struct Expose<ActivityOf, &Ce140f::lastActivity>;
 template struct Expose<FlushOf, &Ce140f::flushAll>;
 template struct Expose<FilesOf, &Ce140f::files>;
+
+/// <summary>
+/// OUTPUT で開いて、まだ何も書いていないファイルを、まとめて書き出す対象から外す（<paramref name="hold"/> が 0 なら戻す）。
+/// </summary>
+/// <remarks>
+/// OUTPUT で開いたファイルは、CLOSE するまで元の中身を残す（native/ce140f.cpp の open）。ところが、状態の保存・リセット・
+/// つなぎ直し・本体を捨てるときの書き出し（flushAll）は、空のまま書き出して元の中身を消してしまう。その前後に呼ぶ。
+/// CLOSE は別の道で書き出すので、空のファイルになる。
+/// </remarks>
+/// <param name="m">本体。null なら何もしない。</param>
+/// <param name="hold">0 以外なら外す。0 なら戻す。</param>
+API void e500_disk_hold(Machine *m, int hold) {
+    if (!m)
+        return;
+    for (auto &f : m->disk.*memberOf(FilesOf{}))
+        if (f.mode == 2 && f.bytes.empty())
+            f.dirty = hold == 0;
+}
 
 /// <summary>
 /// <c>e500_save</c> と同じだが、ディスクのファイルを開いたままでも保存する。
@@ -66,6 +62,8 @@ template struct Expose<FilesOf, &Ce140f::files>;
 /// <c>e500_save</c> はずっと断るが、Web 版はページを閉じる前に RAM を残す必要がある。開いているファイルの情報は
 /// 状態に入らないので、読み込んだあとは閉じたことになる。それまでに <c>PRINT #</c> で書いた分が消えないように、
 /// 保存できたときはディスクのファイルにも書き出す（ファイルは開いたままで、続きも書ける）。
+/// SAVE・LOAD の転送は、最後の通信から 1 秒たっていなければ断る。行と行の間で保存すると、読み込んだあとの LOAD が
+/// そこで終わったことになり、プログラムが途中で切れる（1 秒たったものは、エラーで止まって残った転送とみなす）。
 /// </remarks>
 /// <param name="m">本体。null なら失敗。</param>
 /// <param name="out">書き込み先（<paramref name="size"/> バイト）。</param>
@@ -75,6 +73,8 @@ API int e500_save_open(Machine *m, BYTE *out, int size) {
     if (!m)
         return 0;
     auto &transfer = m->disk.*memberOf(TransferOf{});
+    if (transfer.mode && m->cpu.cycles - m->disk.*memberOf(ActivityOf{}) < CpuHz)
+        return 0;
     auto &files = m->disk.*memberOf(FilesOf{});
     const int transferMode = transfer.mode;
     int modes[6] = {};
@@ -88,8 +88,11 @@ API int e500_save_open(Machine *m, BYTE *out, int size) {
     transfer.mode = transferMode;
     for (size_t i = 0; i < files.size(); i++)
         files[i].mode = modes[i];
-    if (saved)
+    if (saved) {
+        e500_disk_hold(m, 1);
         (m->disk.*memberOf(FlushOf{}))();
+        e500_disk_hold(m, 0);
+    }
     return saved;
 }
 

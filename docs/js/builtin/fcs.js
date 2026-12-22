@@ -5,12 +5,10 @@
 // キー、プリンタ。成功は C = 0、失敗は C = 1 と A = エラーの番号。X と Y は、ブロックの読み書き（03h、04h、07h）の
 // ほかは残す。
 import { codesOf, upper } from "./bytes.js";
-import { CanRead, CanWrite, Code, FileFault, matches } from "./files.js";
+import { CanRead, CanWrite, Code, FileFault, HandleTable, matches } from "./files.js";
 import { Trap } from "./image.js";
 import { Im, R, ms } from "./cpu.js";
 
-/** 機械語が見る、ハンドルの表。 */
-const HandleTable = 0xbfc6d;
 const Screen = 0,
   Printer = 2;
 const fail = code => {

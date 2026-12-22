@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // 内蔵の本体の LIST の一覧（PRO モード）：行を画面に並べ、「:」を点滅させた行を ↑ ↓ で移し、← → でその場で直す。
+import { Brk, Down, Enter, Left, Right, Up } from "./editor.js";
 import { Columns, Rows } from "./screen.js";
 
-const [Right, Left, Up, Down, Enter, Brk] = [0x1c, 0x1d, 0x1e, 0x1f, 0x0d, 3];
 const BlankColon = 0x20;
 
 /** LIST の一覧。 */

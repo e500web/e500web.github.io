@@ -4,7 +4,7 @@
 // 働きは JavaScript がまねるので、ここにあるのは、機械語のプログラムが読む表（字形、キーの表、装置のヘッダ）と、
 // 入口の印だけ。プログラムが入口を呼ぶと、CPU はそこで止まり（ブレークポイント）、machine.js が働きをまねてから、
 // 戻りの命令（Stub.Return）へ進める。空きは疑似乱数で埋める（ROM の中身を乱数の種にするゲームがある）。
-import { codesOf } from "./bytes.js";
+import { codesOf, le3 } from "./bytes.js";
 import { Font, HardwareToMatrix, KeyTables } from "./tables.js";
 
 /** ROM のある範囲の初めの番地。 */
@@ -63,13 +63,6 @@ export const Devices = [
 ];
 
 /**
- * 番地を 3 バイト（下の桁から）にする。
- * @param {number} a 番地。
- * @returns {number[]}
- */
-export const address3 = a => [a & 0xff, (a >> 8) & 0xff, (a >> 16) & 0xff];
-
-/**
  * 256KB のイメージを作る（いつも同じ中身になる）。
  * @returns {Uint8Array} C0000h〜FFFFFh に置く 256KB。
  */
@@ -91,7 +84,7 @@ export function buildImage() {
   Devices.forEach(([device, attribute, names], i) => {
     const size = 8 + names.length + 1,
       next = i === Devices.length - 1 ? 0xfffff : at + size;
-    put(at, [...address3(next), device, attribute, ...address3(Trap.Device + device * 4)]);
+    put(at, [...le3(next), device, attribute, ...le3(Trap.Device + device * 4)]);
     put(at + 8, [...codesOf(names), 0]);
     at += size;
   });
@@ -102,7 +95,7 @@ export function buildImage() {
   put(Stub.Read, [0x90, 0x04, 0x07]);
   put(Stub.Write, [0xb0, 0x04, 0x07]);
   put(0xffff0, [7, 2, 0x43]); // ROM の版を見るプログラムのために、7.2 と同じ所に同じ数を置く
-  put(0xffffa, [...address3(Trap.Interrupt), ...address3(Trap.Reset)]);
+  put(0xffffa, [...le3(Trap.Interrupt), ...le3(Trap.Reset)]);
   return rom;
 }
 

@@ -25,7 +25,6 @@ import {
   subtract,
   text as numberText,
   to40,
-  toBig,
   toDouble,
   toInt,
   toSingle,
@@ -36,7 +35,7 @@ import { Mark, T, tokenize } from "./tokenizer.js";
 import { MostText, Type } from "./vars.js";
 
 /** 角度の単位がある番地。 */
-const AngleUnit = 0xbfc5c;
+export const AngleUnit = 0xbfc5c;
 const Blank = 0x20,
   Open = 0x28,
   Close = 0x29,

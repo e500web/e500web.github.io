@@ -52,7 +52,8 @@ const Operators = [..."+-*/=<>"].map(c => c.charCodeAt(0));
 /** 制御コードと 2 バイトのコードのうち、初めに押すと入力が始まるもの（ほかは何もしない）。 */
 const Starting = new Set([3, 5, 8, 10, 11, 12, 13, 0x12, 0x18, 0x1c, 0x1d, 0x1e, 0x1f]);
 const StartingPairs = new Set([4, 5, 6, 7, 9, 0x25, 0x2c, 0x3c, 0x3d, 0x3e, 0x3f, 0x5e, 0x5f, 0x90, 0xb0]);
-const [Right, Left, Up, Down, Enter, Brk] = [0x1c, 0x1d, 0x1e, 0x1f, 0x0d, 3];
+/** カーソルと Enter、BRK のコード（listview.js も使う）。 */
+export const [Right, Left, Up, Down, Enter, Brk] = [0x1c, 0x1d, 0x1e, 0x1f, 0x0d, 3];
 
 /** 行の入力。 */
 export class Editor {

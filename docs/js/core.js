@@ -55,10 +55,28 @@ export class Core {
     if (!ptr) throw new Error(tr("メモリが足りません。", "Out of memory."));
     return ptr;
   }
+  /**
+   * 本体の実行の外で、ディスクの開いたファイルを書き出すことのある働き（保存、リセット、つなぎ直し、捨てる）をする。
+   * OUTPUT で開いただけのファイルは書き出さず（元の中身を残す）、書き出したファイルを SAVE とは知らせない（disk.js）。
+   * @template T
+   * @param {() => T} work 働き。
+   * @returns {T} work の戻り値。
+   */
+  outside(work) {
+    const { mod } = this;
+    mod._e500_disk_hold(this.handle, 1);
+    mod.diskOutside = true;
+    try {
+      return work();
+    } finally {
+      mod.diskOutside = false;
+      if (this.handle) mod._e500_disk_hold(this.handle, 0);
+    }
+  }
   /** wasm 側の本体とバッファーを放す。2 度目からは何もしない。放したあとは、ほかのメソッドを呼ばないこと。 */
   dispose() {
     if (!this.handle) return;
-    this.mod._e500_destroy(this.handle);
+    this.outside(() => this.mod._e500_destroy(this.handle));
     this.handle = 0;
     this.mod._free(this.buf);
     this.mod._free(this.audioBuf);
@@ -126,7 +144,7 @@ export class Core {
    * @param {boolean} [clear=false] true なら内蔵 RAM も消す。false なら RAM は残る。
    */
   reset(clear = false) {
-    this.mod._e500_reset(this.handle, clear ? 1 : 0);
+    this.outside(() => this.mod._e500_reset(this.handle, clear ? 1 : 0));
   }
   /**
    * 表示シンボル（index 0：BUSY・RUN・PRO など）。
@@ -246,16 +264,16 @@ export class Core {
     }
   }
   /**
-   * CPU の内部 RAM の at から data を書く（e500_write_imem）。
-   * @param {number} at 書き始める番地（0〜255）。
-   * @param {ArrayLike<number>} data 書くバイト（at + 長さが 256 以下）。
+   * CPU の内部 RAM の at から data を書く（e500_debug_write_imem。I/O の EFh からは書けない）。
+   * @param {number} at 書き始める番地（0〜EEh）。
+   * @param {ArrayLike<number>} data 書くバイト（1 バイト以上、at + 長さが EFh 以下）。
    * @throws {Error} 範囲が正しくないとき（「内部 RAM に書き込めません。」）。
    */
   writeImem(at, data) {
     const ptr = this.alloc(data.length);
     try {
       this.mod.HEAPU8.set(data, ptr);
-      if (!this.mod._e500_write_imem(this.handle, at, ptr, data.length))
+      if (!this.mod._e500_debug_write_imem(this.handle, at, ptr, data.length))
         throw new Error(tr("内部 RAM に書き込めません。", "Could not write to the CPU's internal RAM."));
     } finally {
       this.mod._free(ptr);
@@ -277,7 +295,8 @@ export class Core {
     const size = this.mod._e500_state_size(),
       ptr = this.alloc(size);
     try {
-      return this.mod._e500_save_open(this.handle, ptr, size) ? this.mod.HEAPU8.slice(ptr, ptr + size) : null;
+      const saved = this.outside(() => this.mod._e500_save_open(this.handle, ptr, size));
+      return saved ? this.mod.HEAPU8.slice(ptr, ptr + size) : null;
     } finally {
       this.mod._free(ptr);
     }
