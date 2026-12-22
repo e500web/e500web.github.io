@@ -587,6 +587,7 @@ check("TAN 90 は Overflow", direct("DEGREE:PRINT TAN 90"), ["Overflow"]);
 check("RADIAN の TAN(PI/2) は Overflow", direct("RADIAN:PRINT TAN(PI/2)"), ["Overflow"]);
 check("RADIAN の COS(PI/2) と SIN PI は 0", trimmed(direct("PRINT COS(PI/2):PRINT SIN PI")), ["0", "0"]);
 check("直角から 1E-10 ずれれば値になる", direct("PRINT TAN(PI/2+1E-10)")[0] !== "Overflow", true);
+check("とても大きな角度は直角とみなさない", direct("PRINT TAN 100000141")[0] !== "Overflow", true);
 check(
   "大きな角度の小さな値は 0 にしない",
   trimmed(direct("PRINT COS 117.8097245:PRINT SIN 10040.53012")).includes("0"),

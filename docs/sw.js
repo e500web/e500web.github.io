@@ -39,7 +39,7 @@ const Files = {
   "js/builtin/keys.js": "sha256-zRBA2yVOsXL/vfFufzJY6EM0oy82fCYlKBHVZ46tH6I=",
   "js/builtin/listview.js": "sha256-NvxkwYy1hVMxCSmdG95bG7p1DBpjIYyRF6AbiBX5Mjs=",
   "js/builtin/machine.js": "sha256-MB1hAxiBcSVOtEgs3IsX+3pyV968Qd5TNvkH9bEGe9Q=",
-  "js/builtin/math.js": "sha256-xMWi7I3He0uiTwt7YgytwMhC3mJ9jNWSMsNdUeVMlcs=",
+  "js/builtin/math.js": "sha256-oHEuTOvk7d9j0btQA7uW0DY0xZVrPc/BXP54eC4H4LE=",
   "js/builtin/num.js": "sha256-o1Kp4sfAmQFvW0yN+fNUbZyCTSDXufy1J58ruNtPwEc=",
   "js/builtin/print.js": "sha256-ZONu3PyE3k8fGda5eQ+7zBZo8Yh6C5i5lPeTjkdkIcg=",
   "js/builtin/program.js": "sha256-2iUX+guic6+mjr1zB7Xelz3tCVaWPBvIxgWm1wUR1vA=",
@@ -91,7 +91,7 @@ const Files = {
   "manifest_en.webmanifest": "sha256-7Odk1VU5fOUDZewLn8nDyQWFU21ulopvKBMOflWJiYg=",
   "samples/HELLO.BAS": "sha256-gwgKiJTj96JLp5lyqq386rML/XOJM7hqAsidPlr0+Cs=",
 };
-const Version = "1299980e051c";
+const Version = "ee1056de65fb";
 // ---- ここまで ----
 
 /** この版のファイルを入れる所。同じサイト（origin）にほかのページがあっても混ざらないように、場所も名前に入れる。 */
