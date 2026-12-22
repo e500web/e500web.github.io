@@ -10,6 +10,7 @@
 //   Tick          次の速いタイマー（1/64 秒）まで待つ（キーを待つときなど）
 //   {call: 番地}  機械語を呼び、戻るまで待つ
 //   PowerOff      電源を切り、入るまで待つ
+import { StatusOff } from "../basicram.js";
 import { Core } from "../core.js";
 import { Basic } from "./basic.js";
 import { Blocks } from "./blocks.js";
@@ -440,7 +441,15 @@ export class BuiltinCore extends Core {
   snapshot() {
     const state = super.snapshot();
     if (!state) return null;
-    const frames = this.frames.map(({ kind, calling, stack, saved }) => ({ kind, calling, stack, saved })),
+    // 機械語から実行している BASIC の文（SYSTM 43h）の途中なら、戻したときは、その文で BRK を押したことにする
+    // （やり直すと、同じ文を 2 度実行する）。機械語には BRK のときと同じ結果を返し、BASIC は元の位置から続ける
+    const inner = this.frames.find(f => f.call?.outer)?.call,
+      frames = this.frames.map(({ kind, calling, stack, saved, call }) => ({
+        ...{ kind, calling, stack },
+        saved: call?.outer
+          ? { ...saved, broken: true, result: { ...call, outer: null, x: this.basic.pos + 1 } }
+          : saved,
+      })),
       text = new TextEncoder().encode(
         JSON.stringify({
           version: StateVersion,
@@ -448,7 +457,7 @@ export class BuiltinCore extends Core {
           ticks: this.ticks,
           text: [...this.screen.text],
           keys: this.keys.state(),
-          basic: this.basic.state(),
+          basic: { ...this.basic.state(), ...inner?.outer },
           files: this.files.state(),
         }),
       ),
@@ -506,18 +515,32 @@ export class BuiltinCore extends Core {
     this.frames = [];
     for (const { kind, calling, stack, saved: call } of saved) {
       const frame = { kind, until: now, tick: -1, limit: 0, calling, stack, saved: call };
-      if (kind === "main") frame.work = this.basic.resume(calling);
-      else if (kind === "iocs") {
-        // 呼ばれたときのレジスタに戻し、入口からやり直す
-        if (p < Stub.Work || p >= WaitEnd) continue;
-        if (call.result) {
-          this.returnCall(call.result); // 済んだ働きは、待ちだけを省いて戻る
+      if (kind === "main") {
+        const resume = this.basic.resume(calling),
+          { keys } = this;
+        // 電源を切ったまま保存した：入ったときに画面を点けてから続ける
+        frame.work =
+          this.status & StatusOff
+            ? (function* () {
+                yield* keys.wake();
+                return yield* resume;
+              })()
+            : resume;
+      } else if (kind === "iocs") {
+        // 済んだ働きは、待ちだけを省いて戻る。済んでいなければ、呼ばれたときのレジスタに戻し、入口からやり直す
+        const back = () => {
+          if (call.broken) for (const id of [R.S, R.U]) this.set(id, call.regs[id]); // 文を実行する前のスタック
+          if (call.result) return this.returnCall(call.result);
+          for (const [id, value] of Object.entries(call.regs)) this.set(Number(id), value);
+          call.imem.forEach((v, i) => this.wi8(Im.BL + i, v));
+          this.set(R.P, call.trap);
+        };
+        if (p >= Stub.Work && p < WaitEnd) {
+          back();
           break;
         }
-        for (const [id, value] of Object.entries(call.regs)) this.set(Number(id), value);
-        call.imem.forEach((v, i) => this.wi8(Im.BL + i, v));
-        this.set(R.P, call.trap);
-        break;
+        // 割り込みの処理の中だった：枠を残し、Stub.Work に戻ってきたところで続ける
+        Object.assign(frame, { work: null, done: back });
       } else continue;
       this.frames.push(frame);
     }

@@ -265,6 +265,7 @@ export class Fcs {
       drive = files.drive(letter);
     if (number === 0x0b) {
       const file = drive.files().find(f => f.name === name) ?? fail(Code.NotFound);
+      if (call.a && files.inUse(letter, name)) fail(Code.InUse); // 開いたままでは、閉じるときに書けなくなる
       if (call.a) drive.setAttribute(name, m.r8(call.y));
       else m.store(call.y, [file.attribute, 0, 0, 0, 0, file.size & 0xff, (file.size >> 8) & 0xff, file.size >> 16]);
     } else if (number === 0x0c) {

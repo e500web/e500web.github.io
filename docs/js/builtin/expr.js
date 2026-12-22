@@ -259,7 +259,7 @@ export class Expressions {
       const token = this.byte(this.basic.pos + 1);
       if (token !== T.AND && token !== T.OR && token !== T.XOR) return left;
       this.basic.pos += 2;
-      const bits = v => toInt(this.plain(v), -32768, 32767, Fault.Overflow),
+      const bits = v => toInt(this.plain(v), -32768, 32767),
         a = bits(left),
         b = bits(this.comparison());
       this.charge(token);
@@ -519,13 +519,13 @@ export class Expressions {
         return math.pi(true);
       }
       case T.NOT:
-        return fromInt(~toInt(this.numberArgument(), -32768, 32767, Fault.Overflow));
+        return fromInt(~toInt(this.numberArgument(), -32768, 32767));
       case T.RND:
         return this.random(toSingle(this.numberArgument()));
       case T.PEEK:
         return fromInt(this.readMemory(toInt(this.numberArgument(), -0x800000, 0x7fffff) & 0xfffff));
       case T.POINT: {
-        const [x, y] = this.pair().map(v => toInt(v, -32768, 32768));
+        const [x, y] = this.pair().map(v => toInt(v, -32768, 32767));
         return fromInt(m.screen.point(x, y));
       }
       case T.FRE:
@@ -700,11 +700,17 @@ export class Expressions {
     }
   }
   /**
-   * RND x：0 < x < 1 なら 0〜1 の実数、1 以上なら 1〜x の整数。
+   * RND x：0 < x < 1 なら 0〜1 の実数、1 以上なら 1〜x の整数。負なら x の桁で種を決め（-1 と -0.1 は同じ）、0〜1 の実数
+   * （続く値も毎回同じになる）。
    * @param {Num} x
    */
   random(x) {
-    if (x.neg) x = fromInt(1);
+    if (x.neg) {
+      let digits = x.m;
+      while (digits % 10n === 0n) digits /= 10n;
+      this.seed = Number(BigInt.asIntN(32, digits * 0x9e3779b1n)) || 1;
+      x = zero();
+    }
     let s = this.seed || 0x1ca52f35;
     s ^= s << 13;
     s ^= s >>> 17;

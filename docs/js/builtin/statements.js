@@ -177,10 +177,12 @@ function on(b) {
   if (isGosub && !expr.word(T.GOSUB)) syntax();
   const skip = () => {
     const code = expr.peek();
-    if (code === Mark.Line) b.pos += 3;
+    if (code === Mark.Line || code < 4)
+      b.pos += 3; // 0〜3 は行の位置に変わった飛び先
     else if (code === Star) {
       b.pos++;
-      if (expr.byte(b.pos) === Mark.Label) b.pos += 3;
+      const mark = expr.byte(b.pos);
+      if (mark === Mark.Label || mark < 4) b.pos += 3;
       b.skipLabel();
     } else expr.logic();
   };
@@ -333,8 +335,7 @@ function renum(b) {
     }
   }
   b.program.renumber(fresh, old, step);
-  b.cont = b.data = b.resuming = null; // 行が動いたので、戻る所も消す
-  b.stack = [];
+  b.forgetPlaces();
 }
 function delete_(b) {
   b.needDirect();
@@ -357,8 +358,7 @@ function delete_(b) {
   if (!b.atEnd()) syntax();
   if (from > to) throw new BasicError(Fault.BadLine);
   program.remove(from, to);
-  b.cont = b.data = b.resuming = null; // 行が動いたので、戻る所も消す
-  b.stack = [];
+  b.forgetPlaces();
 }
 
 // ---- 変数 --------------------------------------------------------------------------------------

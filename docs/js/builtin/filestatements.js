@@ -137,11 +137,6 @@ function saveMachine(b) {
   writeAll(b, name, [...head, ...m.read(start, size)], "save");
 }
 
-/** 読み込みで使えなくなるもの：枠、CONT、READ。 */
-function forget(b) {
-  b.stack = [];
-  b.cont = b.data = null;
-}
 /** 中間コードのプログラムの形を確かめる（行が終わりの FFh までつながっているか）。 */
 function soundProgram(bytes) {
   let at = LinesAt;
@@ -160,7 +155,7 @@ function isTokenized(bytes) {
 }
 /** 今のプログラムを、読んだもので置き換える。 */
 function replaceProgram(b, bytes) {
-  forget(b);
+  b.forgetPlaces();
   if (!isTokenized(bytes)) {
     b.program.clear();
     addText(b, bytes);
@@ -275,7 +270,7 @@ export function merge(b) {
   const { bytes } = readAll(b, name);
   if (isTokenized(bytes)) throw new BasicError(Fault.BadLine);
   b.needDirect();
-  forget(b);
+  b.forgetPlaces();
   b.program.restore();
   addText(b, bytes);
 }
@@ -398,6 +393,8 @@ export function protect(b) {
     const drive = b.m.files.drive(letter),
       found = drive.files().filter(f => matches(pattern, f.name));
     if (!found.length) throw new FileFault(FcsCode.NotFound);
+    // 開いたままのファイルに保護をかけると、閉じるときに書けない
+    if (found.some(f => b.m.files.inUse(letter, f.name))) throw new FileFault(FcsCode.InUse);
     for (const { name, attribute } of found)
       drive.setAttribute(name, mark === "P" ? attribute | ProtectBit : attribute & ~ProtectBit);
   });

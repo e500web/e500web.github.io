@@ -108,6 +108,7 @@ export class Iocs {
       done: () => m.returnCall(call),
       // 働きがもう済んでいれば、結果も覚える（戻したあと、ファイルにもう一度書いたりしないように）
       saved: { trap, regs, imem, result: generator ? null : { ...call } },
+      call, // SYSTM 43h で BASIC の文を実行している途中なら、call.outer がある（snapshot() で使う）
     });
   }
   /** 失敗の結果にする。 */

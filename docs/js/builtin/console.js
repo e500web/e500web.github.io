@@ -211,13 +211,22 @@ export function* input(b) {
       b.interrupt();
     }
     const place = expr.variable(true);
-    if (got.text) b.vars.set(place, place.type === Type.String ? got.text.split('"')[0] : typedNumber(b, got.text));
+    if (got.text)
+      b.vars.set(place, place.type === Type.String ? got.text.split('"')[0] : yield* typedNumber(b, got.text));
   } while (expr.accept(Comma));
 }
-/** INPUT で打った数：式として計算する。 */
-function typedNumber(b, text) {
+/** INPUT で打った数：式として計算する。INPUT$ があれば、キーを読んでから計算し直す。 */
+function* typedNumber(b, text) {
   if (!tokenize(text, false).body.some(c => c !== 0x20)) return zero();
-  return b.expr.plain(b.expr.evaluateText(text));
+  const { typedAt } = b;
+  for (;;)
+    try {
+      return b.expr.plain(b.expr.evaluateText(text));
+    } catch (error) {
+      if (!(error instanceof NeedKeys)) throw error;
+      b.typedAt = typedAt;
+      b.typed.push(yield* b.readKeys(error.count));
+    }
 }
 
 // ---- READ --------------------------------------------------------------------------------------

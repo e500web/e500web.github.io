@@ -251,6 +251,11 @@ export class Keys {
     m.wi8(Im.EOL, m.i8(Im.EOL) & 0xef);
     m.basic.answer = null;
     yield PowerOff;
+    yield* this.wake();
+  }
+  /** ON/BRK で電源が入った：画面を点け、キーが離れるのを待つ（電源を切ったまま保存した状態を戻したときも、ここから）。 */
+  *wake() {
+    const { m } = this;
     m.wi8(Im.EOL, m.i8(Im.EOL) | 0x10);
     m.mod._e500_lcd_command(m.handle, 0x3f);
     yield Tick;

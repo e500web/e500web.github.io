@@ -153,9 +153,9 @@ class RamDisk {
     this.m = m;
     this.letter = "E:";
   }
-  /** 大きさ（KB。なければ 0）。 */
+  /** 大きさ（KB。なければ 0）。書ける所（used）で数える：IOCS で後ろの空きを広げると、size だけが増える。 */
   get kb() {
-    return Math.round((this.m.blocks.find(RamFile)?.size ?? 0) / 1024);
+    return Math.round((this.m.blocks.find(RamFile)?.used ?? 0) / 1024);
   }
   /** 中身を読む。 */
   load() {

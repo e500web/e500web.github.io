@@ -151,8 +151,7 @@ export class Basic {
   boot(warm) {
     this.start();
     this.answer = null;
-    if (!warm) this.vars.clear();
-    else this.vars.reset();
+    if (!warm) this.vars.clear(); // RAM が無事なら、変数と配列は残す（純正と同じ）
     this.m.w16(this.m.i24(Im.BasicWork) + WaitAt, 0);
   }
   /** RAM を作り直したとき。 */
@@ -280,12 +279,17 @@ export class Basic {
     yield ms(8);
     yield* this.execute();
   }
+  /** プログラムが変わったので、行を指すもの（FOR・GOSUB の枠、CONT、READ、ON ERROR、RESUME）を消す。 */
+  forgetPlaces() {
+    this.stack = [];
+    this.cont = this.data = this.resuming = null;
+    this.handler = 0;
+  }
   /** 行をプログラムに入れて、出し直す。 */
   store(number, body) {
     const { program, view, editor } = this;
     program.store(number, body);
-    this.cont = this.data = this.resuming = null; // 行が動いたので、戻る所も消す
-    this.stack = [];
+    this.forgetPlaces();
     let at = program.find(number);
     if (program.atEnd(at)) at = program.previous(at) ?? at;
     if (program.atEnd(at)) {
@@ -895,12 +899,14 @@ export class Basic {
   }
   /**
    * IOCS の SYSTM 43h：機械語から BASIC の文を実行する。A のビット 2 が 0 なら、続く行もプログラムとして動かす。
+   * 実行している間、call.outer に BASIC の元の位置を置く（途中で保存したときのため）。
    * @param {object} call 引数と結果（iocs.js の start()）。
    */
   *fromMachine(call) {
     const { m } = this,
       { pos, line, running, stmt, phase, cont, resuming } = this,
       stacks = [R.S, R.U].map(id => [id, m.reg(id)]);
+    call.outer = { pos, line, running, stmt, phase, cont, resuming };
     this.pos = call.x;
     this.line = 0;
     this.running = !(call.a & 4);
@@ -914,7 +920,8 @@ export class Basic {
       else throw error;
     }
     for (const [id, value] of stacks) m.set(id, value);
-    Object.assign(this, { pos, line, running, stmt, phase, cont, resuming });
+    Object.assign(this, call.outer);
+    call.outer = null;
   }
 
   // ---- PF キー ---------------------------------------------------------------------------------

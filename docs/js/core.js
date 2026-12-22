@@ -76,8 +76,11 @@ export class Core {
   /** wasm 側の本体とバッファーを放す。2 度目からは何もしない。放したあとは、ほかのメソッドを呼ばないこと。 */
   dispose() {
     if (!this.handle) return;
-    this.outside(() => this.mod._e500_destroy(this.handle));
-    this.handle = 0;
+    this.outside(() => {
+      this.mod._e500_transfer_forget(this.handle);
+      this.mod._e500_destroy(this.handle);
+      this.handle = 0; // 捨てたあとは、ディスクの保持を戻さない
+    });
     this.mod._free(this.buf);
     this.mod._free(this.audioBuf);
   }

@@ -13,8 +13,8 @@ export const Type = { Single: 0, Double: 1, String: 2 };
 const FixedSize = 12,
   FixedValue = 5;
 const ValueSize = [7, 12, 4];
-/** 文字列の長さの上限。 */
-export const MostText = 255;
+/** 文字列をつないだときの長さの上限（255 文字にはできない）。 */
+export const MostText = 254;
 
 /**
  * 変数の 1 つの場所（代入と、FOR の変数に使う）。

@@ -105,6 +105,20 @@ disk.write("PROG.BAS", new TextEncoder().encode("10 A=1\r\n20 B=2\r\n30 C=3\r\n"
 open("PROG.BAS", 1, 1);
 send([0x12]);
 check("LOAD の途中は保存しない", core.snapshot() === null);
+// 本体を作り直して前と同じ番地になっても、前の本体の転送の記録は使わない
+const handles = new Set();
+let reused = false;
+for (let i = 0; i < 8 && !reused; i++) {
+  handles.add(core.handle);
+  core.dispose();
+  core = fresh();
+  reused = handles.has(core.handle);
+  if (reused) core.run(CpuHz * 2); // 前の本体が転送を見たときより、サイクル数を進める
+  open("PROG.BAS", 1, 1);
+  send([0x12]);
+  if (core.snapshot() !== null) break;
+}
+check("作り直した本体（同じ番地）でも、LOAD の途中は保存しない", reused && core.snapshot() === null);
 core.dispose();
 core = fresh();
 open("PROG.BAS", 1, 1);
@@ -114,9 +128,10 @@ check("1 秒より長く止まった LOAD は、保存できる", core.snapshot(
 
 // OPEN … FOR OUTPUT は、CLOSE までは前の中身を残す（保存のたびに空にしない）。
 await tick();
+send([4, 1]); // LOAD の転送を閉じる（残っていると、保存そのものが断られて、試験にならない）
 disk.write("DATA.TXT", new TextEncoder().encode("OLD DATA\r\n"));
 open("DATA.TXT", 2, 2);
-core.snapshot();
+check("書くために開いたまま、保存できる", core.snapshot() !== null);
 check(
   "書くために開いても、保存で前の中身は消えない",
   text("DATA.TXT") === "OLD DATA\r\n",

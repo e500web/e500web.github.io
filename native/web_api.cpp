@@ -2,6 +2,7 @@
 // Web 版だけが使う追加の公開 API。コアのファイル（machine.cpp など）は Windows 版のコピーのまま変えず、
 // 足りないものだけをここに置く。
 #include "machine.h"
+#include <unordered_map>
 
 #define API extern "C" __attribute__((visibility("default"), used))
 
@@ -54,6 +55,46 @@ API void e500_disk_hold(Machine *m, int hold) {
             f.dirty = hold == 0;
 }
 
+/// <summary>SAVE・LOAD の転送の進み具合と、それが最後に変わったときのサイクル数。</summary>
+struct TransferProgress {
+    size_t position = 0, size = 0;
+    int mode = 0;
+    uint64_t since = 0;
+};
+/// <summary>本体ごとの <see cref="TransferProgress"/>（保存を試みたときに見る）。</summary>
+static std::unordered_map<const Machine *, TransferProgress> progress;
+
+/// <summary>
+/// SAVE・LOAD の転送が、この 1 秒の間に進んだか（ディスクとのほかの通信は数えない）。
+/// </summary>
+/// <remarks>
+/// バスの最後の通信（lastActivity）だけで見ると、エラーで止まって残った転送のあとに PRINT # などの通信が続く限り、
+/// いつまでも転送中に見えて保存できない。転送の位置と大きさが変わらないまま 1 秒たてば、止まった転送とみなす。
+/// 進み具合は保存を試みたときにだけ見るので、初めて見たときは、そのときに変わったことにする。
+/// </remarks>
+/// <param name="m">本体。</param>
+/// <returns>進んでいる（保存してはいけない）なら true。</returns>
+static bool transferMoving(const Machine *m) {
+    const auto &transfer = m->disk.*memberOf(TransferOf{});
+    const uint64_t now = m->cpu.cycles;
+    if (!transfer.mode) {
+        progress.erase(m);
+        return false;
+    }
+    if (now - m->disk.*memberOf(ActivityOf{}) >= CpuHz)
+        return false; // バスが 1 秒静か
+    auto &seen = progress[m];
+    // 前の状態に戻して、サイクル数が戻ったときは、since が今より後になる
+    if (seen.position != transfer.position || seen.size != transfer.bytes.size() || seen.mode != transfer.mode ||
+        seen.since > now)
+        seen = {transfer.position, transfer.bytes.size(), transfer.mode, now};
+    return now - seen.since < CpuHz;
+}
+
+/// <summary>本体を捨てる前に、転送の進み具合の記録を消す（同じ番地にできる次の本体に残さない）。</summary>
+/// <param name="m">本体。</param>
+API void e500_transfer_forget(const Machine *m) { progress.erase(m); }
+
 /// <summary>
 /// <c>e500_save</c> と同じだが、ディスクのファイルを開いたままでも保存する。
 /// </summary>
@@ -62,8 +103,8 @@ API void e500_disk_hold(Machine *m, int hold) {
 /// <c>e500_save</c> はずっと断るが、Web 版はページを閉じる前に RAM を残す必要がある。開いているファイルの情報は
 /// 状態に入らないので、読み込んだあとは閉じたことになる。それまでに <c>PRINT #</c> で書いた分が消えないように、
 /// 保存できたときはディスクのファイルにも書き出す（ファイルは開いたままで、続きも書ける）。
-/// SAVE・LOAD の転送は、最後の通信から 1 秒たっていなければ断る。行と行の間で保存すると、読み込んだあとの LOAD が
-/// そこで終わったことになり、プログラムが途中で切れる（1 秒たったものは、エラーで止まって残った転送とみなす）。
+/// SAVE・LOAD の転送が 1 秒の間に進んでいれば断る（<see cref="transferMoving"/>）。行と行の間で保存すると、読み込んだ
+/// あとの LOAD がそこで終わったことになり、プログラムが途中で切れる（進まないものは、エラーで止まって残った転送とみなす）。
 /// </remarks>
 /// <param name="m">本体。null なら失敗。</param>
 /// <param name="out">書き込み先（<paramref name="size"/> バイト）。</param>
@@ -72,9 +113,9 @@ API void e500_disk_hold(Machine *m, int hold) {
 API int e500_save_open(Machine *m, BYTE *out, int size) {
     if (!m)
         return 0;
-    auto &transfer = m->disk.*memberOf(TransferOf{});
-    if (transfer.mode && m->cpu.cycles - m->disk.*memberOf(ActivityOf{}) < CpuHz)
+    if (transferMoving(m))
         return 0;
+    auto &transfer = m->disk.*memberOf(TransferOf{});
     auto &files = m->disk.*memberOf(FilesOf{});
     const int transferMode = transfer.mode;
     int modes[6] = {};

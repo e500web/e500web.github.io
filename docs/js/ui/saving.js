@@ -33,17 +33,19 @@ let diskMark = null;
 let saveCount = 0,
   saveFailed = false;
 
-/** ほかのタブが使い始めたか（このタブに戻るまで保存しない）。戻って確かめている間か。 */
+/** ほかのタブが使い始めたか（このタブに戻るまで保存しない）。戻って確かめている間か。確かめている間に、また使われ始めたか。 */
 let superseded = false,
-  checking = false;
+  checking = false,
+  taken = false;
 
 // ---- タブの間の知らせ --------------------------------------------------------------------------
 // { taking: 本体 } は使い始めたこと、{ saved: 本体 } は、それを受けて状態を保存し終えたこと。
 const tabs = globalThis.BroadcastChannel ? new BroadcastChannel("pc-e500-web") : null;
 tabs?.addEventListener("message", async e => {
-  if (!app.booted || app.programSession || superseded || document.hasFocus() || e.data.taking !== stateKey()) return;
-  await saveState();
-  superseded = true;
+  if (!app.booted || app.programSession || (superseded && !checking) || document.hasFocus()) return;
+  if (e.data.taking !== stateKey()) return;
+  await saveState(); // ほかのタブが使っていたなら（superseded）保存しない：このタブの状態は、保存したものより古い
+  superseded = taken = true; // 確かめている間なら、確かめ終えても保存しないまま
   tabs.postMessage({ saved: stateKey() });
 });
 
@@ -86,7 +88,7 @@ function stateKey() {
  * @returns {Promise<void>}
  */
 export async function saveState(leaving = true) {
-  if (!stateReady || superseded || checking || app.programSession || app.core.cycles === savedCycles) return;
+  if (!stateReady || superseded || app.programSession || app.core.cycles === savedCycles) return;
   let bytes = app.core.snapshot();
   for (let i = 0; !bytes && leaving && i < 1000; i++) {
     input.run(CpuHz / 100);
@@ -183,7 +185,8 @@ function switchTo(saved) {
  */
 async function takeOver() {
   if (!stateReady || checking || app.programSession) return;
-  checking = true; // 確かめ終わるまで、このタブの古い状態で上書きしない
+  checking = true; // 古い状態で上書きしないのは superseded に任せる（このタブが最後に使っていたなら、保存してよい）
+  taken = false;
   try {
     await announce();
     const saved = await store.read(stateKey()),
@@ -195,12 +198,13 @@ async function takeOver() {
       diskMark = newDiskMark;
       if ($("dlgDisk").open) showDisk();
     }
-    superseded = false;
+    superseded = taken; // 確かめている間に、ほかのタブがまた使い始めたら、保存しないまま
   } catch (e) {
     console.warn(e);
   } finally {
     checking = false;
   }
+  if (superseded && document.hasFocus()) takeOver(); // 確かめている間に、またこのタブを前に出した
 }
 
 /**

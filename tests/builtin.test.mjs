@@ -5,6 +5,7 @@ import { CpuHz } from "../docs/js/core.js";
 import { KeyInput, Codes } from "../docs/js/keyboard.js";
 import { plan, Runner } from "../docs/js/loader.js";
 import { Disk } from "../docs/js/disk.js";
+import { tokenize } from "../docs/js/builtin/tokenizer.js";
 import { coreMaker } from "./cores.mjs";
 
 let failed = false;
@@ -416,6 +417,7 @@ input.tap(Codes.BASIC); // PRO モードで行を足す
 sec(1);
 type("5 REM", 0.5);
 check("エラーの処理の途中で行を直したら、戻る所を消す", core.basic.resuming, null);
+check("行を直したら、ON ERROR も消す", core.basic.handler, 0);
 input.tap(Codes.BASIC);
 sec(1);
 program(["10 PRINT 1", "20 PRINT 2", "30 PRINT 3"]);
@@ -460,6 +462,145 @@ for (let i = 0; i < 200000 && !swapped; i++) {
 }
 sec(2);
 check("書き終えた FCS を戻しても、書き直さない", [swapped, disk.read("T.DAT")?.bytes.length], [true, 12]);
+
+// 2 回目のコードレビューで見つかったもの
+/** X: のファイルの中身。 @param {string} name */
+const text = name => new TextDecoder().decode(disk.read(name)?.bytes ?? new Uint8Array());
+/** 状態を保存して、新しい本体に戻す。 @returns {boolean} 戻せたか */
+function swapCore() {
+  const state = core.snapshot();
+  if (!state) return false;
+  core.dispose();
+  core = makeCore();
+  disk.mount(core);
+  return core.restore(state);
+}
+// 割り込みの処理の中（P が RETI のところ）で保存しても、FCS で書く続きは消えない
+const write1k = [0x0c, 0x00, 0x93, 0x0b, 0x0d, 0, 4, 0, ...fcs(4)];
+core.write(
+  0xb9000,
+  Uint8Array.from([0x0c, 0x00, 0x91, 0x0b, ...fcs(0), ...write1k, ...write1k, ...write1k, ...fcs(2), 0x07]),
+);
+input.paste("CALL &HB9000\n");
+swapped = false;
+for (let i = 0; i < 400000 && !swapped; i++) {
+  input.run(97);
+  if (core.frames.at(-1)?.kind === "iocs" && core.reg(9) === 0xf0022 && core.files.open[0]?.data.length > 0)
+    swapped = swapCore();
+}
+sec(2);
+check("割り込みの中で戻しても、FCS の続きを書く", [swapped, disk.read("T.DAT")?.bytes.length], [true, 3072]);
+// 機械語から BASIC の文（SYSTM 43h）を実行している途中でも保存でき、戻すと、その文は BRK で止めたことになる
+const fromMachine = [...mv(0xd6, 8), 0x0c, 0x00, 0x91, 0x0b, 0x08, 4, 0x09, 0x43, 0x05, 0xe8, 0xff, 0x0f, 0x07];
+core.write(0xb9100, Uint8Array.from([...tokenize('PRINT #1,"AB"', false).body, 0x0d]));
+core.write(0xb9000, Uint8Array.from(fromMachine));
+program(['10 OPEN "X:S.DAT" FOR OUTPUT AS #1', "20 CALL &HB9000", '30 CLOSE #1:PRINT "DONE"']);
+input.paste("RUN\n");
+let midway = false;
+for (let i = 0; i < 200000 && !midway; i++) {
+  input.run(200);
+  if (core.frames.at(-1)?.kind === "iocs" && core.frames.at(-1).work && core.files.open[0]?.data.length > 0)
+    midway = swapCore();
+}
+sec(3);
+check("機械語から実行している BASIC の文の途中でも、保存して戻せる", midway, true);
+check("その文は 2 度実行しない", "AB\r\n".startsWith(text("S.DAT")) && rows().some(r => r.includes("DONE")), true);
+core.write(0xb9100, Uint8Array.from([...tokenize("A$=INPUT$ 1", false).body, 0x0d]));
+core.write(0xb9000, Uint8Array.from(fromMachine));
+program(['10 A$="X"', "20 CALL &HB9000", '30 PRINT "DONE";A$']);
+type("CLS");
+type("RUN");
+check("キーを待っている間も、保存して戻せる", [core.frames.at(-1)?.call?.outer != null, swapCore()], [true, true]);
+sec(1);
+check(
+  "戻すと、その文を止めて、プログラムが続く",
+  rows().some(r => r.includes("DONEX")),
+  true,
+);
+// 電源を切ったまま保存して戻しても、ON で画面が点く
+type("PRINT 12345", 1);
+input.tap(Codes.OFF);
+sec(1);
+check("電源を切ったまま戻せる", swapCore(), true);
+sec(0.5);
+input.tap(Codes["ON/BRK"]);
+sec(1.5);
+check(
+  "戻したあと、ON で画面が点く",
+  core.pixels().some(v => v),
+  true,
+);
+alive("電源を入れ直したあとも動く");
+// 開いたままのファイルには、保護をかけられない（かけると、閉じるときに書けない）
+type('OPEN "X:Q.DAT" FOR OUTPUT AS #1');
+check('開いたままのファイルに SET "P" はできない', direct('SET "X:Q.DAT","P"').length > 0, true);
+type('PRINT #1,"HI":CLOSE #1');
+check("保護をかけようとしたあとも、閉じて書ける", text("Q.DAT"), "HI\r\n");
+// IOCS で RAMFILE の後ろを広げても、E: の大きさは書ける所で数える
+type('INIT "E:4K"', 2);
+core.write(0xb9100, new TextEncoder().encode("RAMFILE    "));
+machineCode(
+  [...mv(0xd6, 6), 0x09, 0x47, 0x05, 0xe8, 0xff, 0x0f, ...mv(0xd6, 6), 0x0c, 0x00, 0x91, 0x0b].concat([
+    0x0d, 0x00, 0x06, 0x00, 0x08, 0, 0x09, 0x42, 0x05, 0xe8, 0xff, 0x0f, 0x07,
+  ]),
+);
+check("広げたあとの E: の大きさ", core.files.ram.kb, 4);
+direct(
+  'OPEN "E:BIG" FOR OUTPUT AS #1:FOR I=1 TO 60:PRINT #1,"0123456789012345678901234567890123456789012345678901234567890123456789":NEXT I:CLOSE #1',
+  6,
+);
+alive("広げた RAMFILE に入りきらないファイルを書いても動く");
+type('INIT "E:0K"', 2);
+// RESET（RAM が無事なとき）は、変数と配列を残す
+type('DIM X(10):X(5)=7:AB=3:B$="HI"');
+core.reset(false);
+sec(2);
+check("RESET のあとも変数が残る", trimmed(direct("PRINT AB;B$")), ["3 HI"]);
+check("RESET のあとも配列が残る", trimmed(direct("PRINT X(5)")), ["7"]);
+type("CLEAR");
+// 純正と同じ値やエラー
+check(
+  "RND に負の数を渡すと、0〜1 の決まった値",
+  run(["10 X=RND -1:Y=RND 0.5:PRINT X;Y"]),
+  run(["10 X=RND -1:Y=RND 0.5:PRINT X;Y"]),
+);
+check("RND -1 は 1 ではない", direct("PRINT RND -1")[0].trim() !== "1", true);
+const seeded = x => run([`10 X=RND ${x}:Y=RND 0.5:PRINT X;Y`]);
+check("RND -1 と RND -0.1 は同じ並び", seeded(-0.1), seeded(-1));
+check("RND -1 と RND -2 は違う並び", JSON.stringify(seeded(-2)) !== JSON.stringify(seeded(-1)), true);
+check(
+  "つないだ文字列は 254 文字まで",
+  trimmed(run(["5 ON ERROR GOTO 100", '10 A$="":FOR I=1 TO 300:A$=A$+"X":NEXT', "100 PRINT I;LEN(A$)"])),
+  ["255  254"],
+);
+check("NOT 32768 は範囲の外", direct("PRINT NOT 32768"), ["Data out of range"]);
+check("65535 AND 1 は範囲の外", direct("PRINT 65535 AND 1"), ["Data out of range"]);
+check("TAN 90 は Overflow", direct("DEGREE:PRINT TAN 90"), ["Overflow"]);
+check("RADIAN の TAN(PI/2) は Overflow", direct("RADIAN:PRINT TAN(PI/2)"), ["Overflow"]);
+check("RADIAN の COS(PI/2) と SIN PI は 0", trimmed(direct("PRINT COS(PI/2):PRINT SIN PI")), ["0", "0"]);
+check("直角から 1E-10 ずれれば値になる", direct("PRINT TAN(PI/2+1E-10)")[0] !== "Overflow", true);
+type("DEGREE");
+check("POL(0,0) はエラー", direct("PRINT POL(0,0)"), ["Illegal function call"]);
+check("POL(1E-60,0) もエラー", direct("PRINT POL(1E-60,0)"), ["Illegal function call"]);
+check("POL(1E-50,1E-50) もエラー", direct("PRINT POL(1E-50,1E-50)"), ["Illegal function call"]);
+check("POINT の X は 32767 まで", direct("PRINT POINT(32768,0)"), ["Data out of range"]);
+run(["10 INPUT A", '20 PRINT "V";A'], 0.5);
+type("LEN INPUT$(1)", 0.5);
+input.paste("Z");
+sec(1);
+check(
+  "数の INPUT に INPUT$ と打つと、キーを待って計算する",
+  rows().some(r => r.startsWith("V 1")),
+  true,
+);
+// ON の飛び先が、純正の RUN が行の位置に書き換えた形（0〜3 で始まる 3 バイト）でも読み飛ばせる
+program(["10 ON 2 GOTO 20,30", '20 PRINT "A":END', '30 PRINT "B":END']);
+const first = core.basic.program.first,
+  body = core.basic.program.body(first),
+  at = first + 3 + body.findIndex((v, i) => v === 0x14 && body[i - 1] === 0) - 2, // 20 の行番号の印（ON 1 で飛んだもの）
+  offset = core.basic.program.find(20) - core.i24(0xcb) - 1;
+core.write(at, Uint8Array.from([offset >> 16, offset & 0xff, (offset >> 8) & 0xff]));
+check("書き換えた形の ON の飛び先を読み飛ばす", trimmed(direct("GOTO 10")), ["B"]);
 
 console.log(failed ? "FAILED" : "all passed");
 process.exit(failed ? 1 : 0);
