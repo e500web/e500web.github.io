@@ -172,7 +172,7 @@ function radians(a, unit) {
   let v = big(toFixed(a, scale)) % turn;
   if (half) return { v: (v * pi) / (half * one), scale, one, pi };
   // 直角の倍数にとても近ければ、ちょうど直角にする（純正と同じく COS(PI/2) や SIN PI は 0、TAN(PI/2) は Overflow）。
-  // 幅は角度の桁で決まるので、100000 以上の角度では広すぎる（純正は TAN 100000141 も値を出す）
+  // 幅は角度の桁で決まるので、1000000 以上の角度では広すぎる（純正は TAN 100000141 も値を出す）
   const quarter = pi / 2n,
     quarters = (v + quarter / 2n) / quarter,
     off = v - quarters * quarter;
