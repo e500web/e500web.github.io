@@ -116,6 +116,7 @@ class PocketDisk {
   write(name, bytes, attribute, how) {
     if (bytes.length > this.limit()) fail(Code.Full);
     const path = this.path(name);
+    if (this.fs.analyzePath(path).exists) this.fs.chmod(path, 0o644); // 開いたまま保護をかけたファイルも、閉じるときに書く
     this.fs.writeFile(path, Uint8Array.from(bytes));
     this.fs.chmod(path, 0o644); // 変わったことを Disk が知る
     if (how === "save") this.m.files.saved?.(shortName(name));

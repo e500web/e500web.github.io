@@ -517,7 +517,9 @@ check(
   rows().some(r => r.includes("DONEX")),
   true,
 );
-// 電源を切ったまま保存して戻しても、ON で画面が点く
+// 電源を切ったまま保存して戻しても、ON で画面が点き、ふだんの ON と同じく RUN モードになって画面が消える
+if (core.basic.mode !== 2) input.tap(Codes.BASIC); // PRO モードで切る
+sec(0.5);
 type("PRINT 12345", 1);
 input.tap(Codes.OFF);
 sec(1);
@@ -530,12 +532,13 @@ check(
   core.pixels().some(v => v),
   true,
 );
+check("戻したあと、ON で RUN モードになり、画面が消える", [core.basic.mode, rows().join("").trim()], [1, ">"]);
 alive("電源を入れ直したあとも動く");
-// 開いたままのファイルには、保護をかけられない（かけると、閉じるときに書けない）
-type('OPEN "X:Q.DAT" FOR OUTPUT AS #1');
-check('開いたままのファイルに SET "P" はできない', direct('SET "X:Q.DAT","P"').length > 0, true);
-type('PRINT #1,"HI":CLOSE #1');
-check("保護をかけようとしたあとも、閉じて書ける", text("Q.DAT"), "HI\r\n");
+// X: は、開いたままのファイルにも保護をかけられ、閉じるときに書く（純正と同じ）
+type('OPEN "X:Q.DAT" FOR OUTPUT AS #1:PRINT #1,"HI"');
+check('X: の開いたままのファイルに SET "P" ができる', direct('SET "X:Q.DAT","P"'), []);
+type('PRINT #1,"YO":CLOSE #1');
+check("保護をかけたあとも、閉じて書ける", text("Q.DAT"), "HI\r\nYO\r\n");
 // IOCS で RAMFILE の後ろを広げても、E: の大きさは書ける所で数える
 type('INIT "E:4K"', 2);
 core.write(0xb9100, new TextEncoder().encode("RAMFILE    "));
@@ -550,13 +553,18 @@ direct(
   6,
 );
 alive("広げた RAMFILE に入りきらないファイルを書いても動く");
+// E: の開いたままのファイルには、保護をかけられない（かけると、閉じるときに書けない）
+type('OPEN "E:Q.DAT" FOR OUTPUT AS #1');
+check('E: の開いたままのファイルに SET "P" はできない', direct('SET "E:Q.DAT","P"').length > 0, true);
+type("CLOSE #1");
 type('INIT "E:0K"', 2);
 // RESET（RAM が無事なとき）は、変数と配列を残す
-type('DIM X(10):X(5)=7:AB=3:B$="HI"');
+type('DEFDBL Q:DIM X(10):X(5)=7:AB=3:B$="HI"');
 core.reset(false);
 sec(2);
 check("RESET のあとも変数が残る", trimmed(direct("PRINT AB;B$")), ["3 HI"]);
 check("RESET のあとも配列が残る", trimmed(direct("PRINT X(5)")), ["7"]);
+check("RESET で DEFDBL の指定は消える", trimmed(direct("Q=1/3:PRINT Q")), ["3.333333333E-01"]);
 type("CLEAR");
 // 純正と同じ値やエラー
 check(
@@ -579,6 +587,11 @@ check("TAN 90 は Overflow", direct("DEGREE:PRINT TAN 90"), ["Overflow"]);
 check("RADIAN の TAN(PI/2) は Overflow", direct("RADIAN:PRINT TAN(PI/2)"), ["Overflow"]);
 check("RADIAN の COS(PI/2) と SIN PI は 0", trimmed(direct("PRINT COS(PI/2):PRINT SIN PI")), ["0", "0"]);
 check("直角から 1E-10 ずれれば値になる", direct("PRINT TAN(PI/2+1E-10)")[0] !== "Overflow", true);
+check(
+  "大きな角度の小さな値は 0 にしない",
+  trimmed(direct("PRINT COS 117.8097245:PRINT SIN 10040.53012")).includes("0"),
+  false,
+);
 type("DEGREE");
 check("POL(0,0) はエラー", direct("PRINT POL(0,0)"), ["Illegal function call"]);
 check("POL(1E-60,0) もエラー", direct("PRINT POL(1E-60,0)"), ["Illegal function call"]);

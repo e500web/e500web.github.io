@@ -10,7 +10,6 @@ import {
   add,
   compare,
   divide,
-  floor,
   fromInt,
   multiply,
   negate,
@@ -18,7 +17,6 @@ import {
   subtract,
   ten,
   toDouble,
-  toBig,
   trim,
   truncate,
   zero,
@@ -161,9 +159,8 @@ const scaleFor = a => Scale + (a.e < 0 ? -a.e : 0);
 // ---- 角度 --------------------------------------------------------------------------------------
 /** 角度の単位（BFC5Ch の値）の、半回転の大きさ（ラジアンは 0）。 */
 const halfTurn = unit => (unit & 1 ? 180n : unit & 2 ? 200n : 0n);
-/** PI から計算した直角（PI/2）。 @param {boolean} double */
-const rightAngle = double => divide(pi(double), fromInt(2));
-const Half = normal(false, 5n, -1, false);
+/** 直角とみなす、直角からのずれ（角度の一番下の桁で数えて）。純正 7.2 で測った、必ず直角になる幅。 */
+const RightAngleUlps = 870n;
 /** 角度 → ラジアンの固定小数点（1 回転の中に入れる）。符号は別に返す。 */
 function radians(a, unit) {
   const scale = scaleFor(a),
@@ -172,16 +169,14 @@ function radians(a, unit) {
     turn = half ? 2n * half * one : 2n * pi;
   const limit = half === 200n ? 1.111111111e10 : half ? 1e10 : 174532925;
   if (a.e >= 8 && Number(a.m) * 10 ** (a.e - a.digits + 1) >= limit) throw illegal();
-  // 一番近い直角の倍数を引くと、引き算の端の桁の決まりで 0 になるなら、ちょうど直角にする（純正と同じく
-  // COS(PI/2) や SIN PI は 0、TAN(PI/2) は Overflow）
-  if (!half) {
-    const right = rightAngle(a.double),
-      quarters = floor(add(divide(absolute(a), right), Half));
-    if (subtract(absolute(a), multiply(quarters, right)).zero)
-      return { v: ((toBig(quarters) % 4n) * pi) / 2n, scale, one, pi };
-  }
-  const v = big(toFixed(a, scale)) % turn;
-  return { v: half ? (v * pi) / (half * one) : v, scale, one, pi };
+  let v = big(toFixed(a, scale)) % turn;
+  if (half) return { v: (v * pi) / (half * one), scale, one, pi };
+  // 直角の倍数にとても近ければ、ちょうど直角にする（純正と同じく COS(PI/2) や SIN PI は 0、TAN(PI/2) は Overflow）
+  const quarter = pi / 2n,
+    quarters = (v + quarter / 2n) / quarter,
+    off = v - quarters * quarter;
+  if (big(off) < RightAngleUlps * ten(scale + a.e - a.digits + 1)) v = (quarters * pi) / 2n;
+  return { v, scale, one, pi };
 }
 /** sin、cos、tan。 */
 function circular(a, unit) {

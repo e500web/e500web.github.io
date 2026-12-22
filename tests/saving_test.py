@@ -110,6 +110,48 @@ def main(folder, play):
     until(first, f"{READY} && {holds(33)}")
     check(first.evaluate("e500.disk.list().some(f => f.name === 'B.TXT')"), "開き直しても、RAM とディスクが残る")
 
+    # 前に出して保存してあるものを読んでいる間に、このタブが保存しても、自分の古い状態に戻らない
+    first.evaluate(f"""async () => {{
+      const saving = await import('/js/ui/saving.js');
+      e500.core.write({ADDRESS}, new Uint8Array([11]));
+      await new Promise(done => setTimeout(done, 300));
+      await saving.saveState(false);
+      const get = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (key) {{
+        if (String(key).startsWith('state:')) {{
+          IDBObjectStore.prototype.get = get;
+          setTimeout(() => {{ e500.core.write({ADDRESS}, new Uint8Array([22])); saving.saveState(false); }});
+        }}
+        return get.call(this, key);
+      }};
+      dispatchEvent(new Event('focus'));
+    }}""")
+    first.wait_for_timeout(1500)
+    check(first.evaluate(f"e500.core.dump({ADDRESS}, 1)[0]") == 22, "読んでいる間に保存しても、古い状態に戻らない")
+
+    # 保存してあるものを読めなくても、前に出している間、引き継ぎをやり直し続けない
+    first.evaluate("""async () => {
+      const other = new BroadcastChannel('pc-e500-web');
+      window.takings = 0;
+      other.onmessage = e => e.data.taking && takings++;
+      focused = false;
+      other.postMessage({ taking: `state:builtin:${e500.core.internalKB}` });
+      await new Promise(done => setTimeout(done, 500));
+      const get = IDBObjectStore.prototype.get;
+      window.readable = () => {
+        IDBObjectStore.prototype.get = get;
+      };
+      IDBObjectStore.prototype.get = function (key) {
+        if (String(key).startsWith('state:')) throw new Error('read fails');
+        return get.call(this, key);
+      };
+      focused = true;
+      dispatchEvent(new Event('focus'));
+    }""")
+    first.wait_for_timeout(2500)
+    check(first.evaluate("takings") <= 1, f"読めなくても、引き継ぎをやり直し続けない（{first.evaluate('takings')} 回）")
+    first.evaluate("readable()")
+
     # フォルダを落とす
     drag = context.new_cdp_session(first)
     data = {"items": [], "files": [str(folder)], "dragOperationsMask": 1}

@@ -189,10 +189,11 @@ async function takeOver() {
   taken = false;
   try {
     await announce();
-    const saved = await store.read(stateKey()),
+    const mine = stateMark, // 読んでいる間に、このタブが保存することがある（そのときは、このタブのほうが新しい）
+      saved = await store.read(stateKey()),
       newDiskMark = (await store.read("diskMark")) ?? null,
       files = newDiskMark === diskMark ? null : await store.entries("disk:");
-    if (saved && (saved.mark ?? null) !== stateMark && !switchTo(saved)) return;
+    if (saved && stateMark === mine && (saved.mark ?? null) !== mine && !switchTo(saved)) return;
     if (files) {
       app.disk.fill(files);
       diskMark = newDiskMark;
@@ -204,7 +205,7 @@ async function takeOver() {
   } finally {
     checking = false;
   }
-  if (superseded && document.hasFocus()) takeOver(); // 確かめている間に、またこのタブを前に出した
+  if (taken && document.hasFocus()) takeOver(); // 確かめている間に、ほかのタブが使い始め、またこのタブを前に出した
 }
 
 /**

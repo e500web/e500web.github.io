@@ -73,6 +73,8 @@ export class Basic {
     this.interrupts = null;
     /** 直前の文が、ほかの所へ飛んだか。 */
     this.jumped = false;
+    /** OFF キーで電源を切っているか（入れたあとに afterOff() をする）。 */
+    this.off = false;
     this.cost = 0;
     this.depth = 0;
     this.typed = [];
@@ -119,7 +121,7 @@ export class Basic {
     return {
       ...{ mode, pos, line, stmt, at, phase, running, mark, auto, trace, step, located, waitKey },
       ...{ using: this.using, dot: this.dot, lineEnd: this.lineEnd, typed: this.typed },
-      ...{ traceLine: this.traceLine, skipTrace: this.skipTrace, left: this.left, jumped: this.jumped },
+      ...{ traceLine: this.traceLine, skipTrace: this.skipTrace, left: this.left, jumped: this.jumped, off: this.off },
       interrupts: this.interrupts,
       stack: this.stack.map(({ limit, step, ...frame }) => frame),
       ...{ cont: this.cont, data: this.data, handler: this.handler, resuming: this.resuming },
@@ -151,7 +153,8 @@ export class Basic {
   boot(warm) {
     this.start();
     this.answer = null;
-    if (!warm) this.vars.clear(); // RAM が無事なら、変数と配列は残す（純正と同じ）
+    if (!warm) this.vars.clear();
+    else this.vars.types.fill(Type.Single); // RAM が無事なら、変数と配列は残し、DEFDBL の指定だけ消す（純正と同じ）
     this.m.w16(this.m.i24(Im.BasicWork) + WaitAt, 0);
   }
   /** RAM を作り直したとき。 */
@@ -165,8 +168,25 @@ export class Basic {
     this.m.screen.clear();
     yield* this.prompts();
   }
+  /** OFF キーで切った電源が入ったあと：RUN モードにして画面を消す（CONT・GOSUB・エラーの扱いなどは残す）。 */
+  afterOff() {
+    const { m } = this;
+    m.screen.symbol(Sys.Shift, 0xff, Lamp.Caps);
+    const { cont, stack, lastError, handler, data } = this;
+    this.start();
+    Object.assign(this, { cont, stack, lastError, handler, data });
+    this.off = false;
+    this.wait = 0;
+    this.setMode(Mode.Run);
+    m.screen.clear();
+  }
   /** 保存した状態からの続き。 @param {boolean} calling 機械語を呼んでいる途中か（戻ったときに進められる）。 */
   *resume(calling) {
+    if (this.off) {
+      this.afterOff();
+      yield* this.prompts();
+      return;
+    }
     if (this.phase === "prompt") {
       const { editor } = this;
       let got = null;
@@ -234,14 +254,9 @@ export class Basic {
       this.using = { number: null, text: null };
       m.screen.clear();
     } else if (b === Code.Off) {
+      this.off = true; // 切ったまま保存して戻したときも、入れたあとに afterOff() をする
       yield* m.keys.powerOff();
-      m.screen.symbol(Sys.Shift, 0xff, Lamp.Caps);
-      const { cont, stack, lastError, handler, data } = this;
-      this.start();
-      Object.assign(this, { cont, stack, lastError, handler, data });
-      this.wait = 0;
-      this.setMode(Mode.Run);
-      m.screen.clear();
+      this.afterOff();
     } else if (a === 0x1f || a === 0x1e) {
       if (this.mode === Mode.Run) {
         this.step = { line: null };

@@ -393,8 +393,8 @@ export function protect(b) {
     const drive = b.m.files.drive(letter),
       found = drive.files().filter(f => matches(pattern, f.name));
     if (!found.length) throw new FileFault(FcsCode.NotFound);
-    // 開いたままのファイルに保護をかけると、閉じるときに書けない
-    if (found.some(f => b.m.files.inUse(letter, f.name))) throw new FileFault(FcsCode.InUse);
+    // E: の開いたままのファイルに保護をかけると、閉じるときに書けない（X: は、純正と同じく開いたままでもかけられる）
+    if (letter === "E:" && found.some(f => b.m.files.inUse(letter, f.name))) throw new FileFault(FcsCode.InUse);
     for (const { name, attribute } of found)
       drive.setAttribute(name, mark === "P" ? attribute | ProtectBit : attribute & ~ProtectBit);
   });
