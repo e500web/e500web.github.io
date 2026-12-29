@@ -6,7 +6,7 @@ import { CpuHz } from "../docs/js/core.js";
 import { KeyInput, Codes } from "../docs/js/keyboard.js";
 import { plan, planRerun, planReserve, Runner, modeOf } from "../docs/js/loader.js";
 import { machineCodeArea, savedBasic, unreadableProgram } from "../docs/js/basicram.js";
-import { readHeader, savedMemory } from "../docs/js/bin.js";
+import { put3, readHeader, savedMemory } from "../docs/js/bin.js";
 import { basicText, restoreTargets } from "../docs/js/basictext.js";
 import { Disk } from "../docs/js/disk.js";
 import { MaxProgramBytes, packProgram, unpackProgram } from "../docs/js/share.js";
@@ -546,6 +546,75 @@ if (hasGames) {
   }
   check(m.runner.ctx.lastCall === at, "the CALL address is kept after a BASIC program is loaded");
   m.core.dispose();
+}
+// 9. .e500（Windows 版の「ステータス保存」の、機械語エリアと BASIC のプログラム）。
+{
+  /**
+   * .e500 の中身を作る（Windows 版の ProgramPackage.ToBytes と同じ形）。
+   * @param {number} area 機械語エリアの大きさ。
+   * @param {Uint8Array} code 機械語。
+   * @param {Uint8Array} basic 保存した形の BASIC（なければ空）。
+   * @returns {Uint8Array}
+   */
+  const makePackage = (area, code, basic) => {
+    const b = new Uint8Array(15 + code.length + basic.length);
+    b.set([0x45, 0x35, 0x30, 0x30, 1, 0]);
+    put3(b, 6, area);
+    put3(b, 9, code.length);
+    put3(b, 12, basic.length);
+    b.set(code, 15);
+    b.set(basic, 15 + code.length);
+    return b;
+  };
+  const m = machine();
+  runPlan(m, plan("P.BAS", new TextEncoder().encode("10 POKE &HBFBF0,PEEK &HBFB01\n"), { run: false }));
+  const basic = savedBasic(m.core),
+    code = Uint8Array.of(0x9a, 0x2a, 0x07);
+  m.core.dispose();
+  const same = (a, b) => a && b && a.length === b.length && a.every((v, i) => v === b[i]);
+  const m2 = machine();
+  runPlan(m2, plan("P.E500", makePackage(0x100, code, basic)));
+  m2.sec(1);
+  const area = machineCodeArea(m2.core);
+  check(
+    !failed(m2) && area?.size === 0x100 && same(m2.core.dump(0xbfb00, 3), code) && same(savedBasic(m2.core), basic),
+    `.e500 widens the area to ${area?.size.toString(16)}h, writes the code and puts the program in: ${m2.notes.join(" / ")}`,
+  );
+  // RUN のあとで動いた：プログラムが、書いた機械語のバイトを読んで BFBF0 に写している。
+  check(m2.core.dump(0xbfbf0, 1)[0] === 0x2a, ".e500 RUNs its program after the code is written");
+  // 機械語だけ：BIN と同じく CALL する（9A は RETF）。
+  m2.notes.length = 0;
+  runPlan(m2, plan("C.E500", makePackage(0x200, code, new Uint8Array())));
+  check(
+    !failed(m2) && machineCodeArea(m2.core)?.size === 0x200 && same(m2.core.dump(0xbfa00, 3), code)
+      && m2.notes.some(n => n.includes("CALL &HBFA00")),
+    `.e500 with machine code only is CALLed: ${m2.notes.join(" / ")}`,
+  );
+  m2.core.dispose();
+  for (const [what, bytes] of [
+    ["a cut .e500", makePackage(0x100, code, basic).slice(0, -1)],
+    ["code larger than its area", makePackage(2, code, new Uint8Array())],
+    ["a newer version", (b => ((b[4] = 2), b))(makePackage(0x100, code, basic))],
+  ]) {
+    let refused = false;
+    try {
+      plan("X.E500", bytes);
+    } catch {
+      refused = true;
+    }
+    check(refused, `${what} is refused`);
+  }
+  // Windows 版のスモークテストが書いた .e500 があれば、それも読む。
+  const desktop = new URL("../../Emulator/tests/output/package.e500", import.meta.url);
+  if (existsSync(desktop)) {
+    const m3 = machine();
+    runPlan(m3, plan("package.e500", new Uint8Array(readFileSync(desktop)), { run: false }));
+    check(
+      !failed(m3) && machineCodeArea(m3.core)?.size === 0x100 && savedBasic(m3.core) !== null,
+      `the Windows version's package.e500 loads: ${m3.notes.join(" / ")}`,
+    );
+    m3.core.dispose();
+  } else console.log("skip Emulator/tests/output/package.e500 がないので、Windows 版の .e500 は読まない");
 }
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

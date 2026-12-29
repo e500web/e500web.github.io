@@ -57,14 +57,22 @@ export function readHeader(file) {
  * @param {number | null} exec 実行アドレス（なければ null）。
  * @returns {Uint8Array} 16 バイトのヘッダーと中身。
  */
-export function savedMemory(core, start, end, exec) {
-  const length = end - start + 1,
-    file = new Uint8Array(HeaderLength + length);
+export const savedMemory = (core, start, end, exec) => withHeader(start, core.dump(start, end - start + 1), exec);
+
+/**
+ * バイト列の前に SAVE M のヘッダーを付ける。
+ * @param {number} start 書き込む番地。
+ * @param {Uint8Array} data 中身（1 バイト以上）。
+ * @param {number | null} [exec=null] 実行アドレス（なければ null）。
+ * @returns {Uint8Array} 16 バイトのヘッダーと中身。
+ */
+export function withHeader(start, data, exec = null) {
+  const file = new Uint8Array(HeaderLength + data.length);
   file.set([0xff, 0, 6, 1, 0x10]);
-  put3(file, 5, length);
+  put3(file, 5, data.length);
   put3(file, 8, start);
   put3(file, 11, exec ?? 0xffffff);
   file[15] = 0x0f;
-  file.set(core.dump(start, length), HeaderLength);
+  file.set(data, HeaderLength);
   return file;
 }

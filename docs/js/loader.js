@@ -6,6 +6,7 @@
 //
 // どのファイルも、初めの手順は同じ：動いているものを止める → BASIC の RUN にする → キーを受け付けるか確かめる。
 // そのあとは plan() がファイルの形で分ける：
+//   .e500                BASIC を RAM に直接入れ、機械語エリアを広げて機械語を書き、RUN か CALL を打つ（packageSteps）
 //   SAVE M の BIN        機械語エリアを確保し、メモリに書き込んで CALL を打つ（binSteps）
 //   本体が保存した BAS   RAM に直接入れて RUN を打つ（savedBasicSteps）
 //   テキストの BAS       仮のファイルを X: に置き、本体に LOAD させて RUN を打つ（sourceSteps）
@@ -28,11 +29,12 @@ import {
   savedBasic,
 } from "./basicram.js";
 import { decodeText, sourceLines } from "./basicsource.js";
-import { HeaderLength, readHeader } from "./bin.js";
+import { HeaderLength, readHeader, withHeader } from "./bin.js";
 import { CpuHz, RegP, hex5 } from "./core.js";
 import { LentName } from "./disk.js";
 import { Codes } from "./keyboard.js";
 import { tr } from "./lang.js";
+import { isPackageName, parsePackage } from "./package.js";
 
 // ---- 本体の状態 --------------------------------------------------------------------------------
 /**
@@ -65,14 +67,15 @@ const KanaSymbol = 2;
  *   大きさ（バイト）にする（null ならしない）。
  * @returns {{label: string, turbo?: boolean, step: (ctx: object) => boolean}[]} 手順の並び。
  * @throws {Error} 名前が .bin なのにヘッダーがないとき、BASIC でもテキストでもないファイルのとき、
- *   テキストの BASIC に行番号の付いた行がないとき。
+ *   テキストの BASIC に行番号の付いた行がないとき、.e500 の形でないとき。
  */
 export function plan(name, bytes, { run = true, call = null, reserve = null } = {}) {
   const steps = [];
   const header = readHeader(bytes);
   steps.push(stopMachineCode(), waitIdle(), breakProgram(), toRun(), checkBasic());
   if (reserve !== null) steps.push(...reserveSteps(reserve), breakProgram(), toRun());
-  if (header) steps.push(...binSteps(name, bytes, header, run, call));
+  if (isPackageName(name)) steps.push(...packageSteps(name, bytes, run, call));
+  else if (header) steps.push(...binSteps(name, bytes, header, run, call));
   else if (name.toLowerCase().endsWith(".bin"))
     throw new Error(
       tr(
@@ -82,6 +85,36 @@ export function plan(name, bytes, { run = true, call = null, reserve = null } = 
     );
   else if (isSavedBasic(bytes)) steps.push(...savedBasicSteps(name, bytes, run));
   else steps.push(...sourceSteps(name, bytes, run));
+  return steps;
+}
+
+/**
+ * .e500（機械語エリアと BASIC のプログラム）を読み込む手順。Windows 版の ProgramLoader.LoadPackage と同じく聞かずに読み込む：
+ * BASIC は今のプログラムと置き換え（入っていなければそのまま）、機械語エリアが保存したときより小さければ広げ、機械語を書く。
+ * run なら、BASIC があれば RUN、なければ BIN と同じく CALL を打つ。
+ * @param {string} name ファイルの名前（知らせる文に使う）。
+ * @param {Uint8Array} bytes ファイルの中身。
+ * @param {boolean} run 読み込んだあと実行するか。
+ * @param {number | null} call CALL する番地（null なら BIN と同じく決める）。
+ * @returns {object[]} 手順の並び。
+ * @throws {Error} .e500 の形でないとき。
+ */
+function packageSteps(name, bytes, run, call) {
+  const p = parsePackage(bytes);
+  const steps = [];
+  const basic = p.basic.length > 0;
+  if (basic) steps.push(...savedBasicSteps(name, p.basic, false));
+  if (p.areaSize > 0)
+    steps.push(
+      ...reserveSteps(ctx => (machineCodeArea(ctx.core)?.size >= p.areaSize ? null : p.areaSize)),
+      breakProgram(), // 確保すると ROM が起動し直し、プログラムに ARUN があれば動き出す
+      toRun(),
+    );
+  if (p.code.length > 0) {
+    const bin = withHeader(p.areaStart, p.code);
+    steps.push(...binSteps(name, bin, readHeader(bin), run && !basic, call));
+  }
+  if (basic && run) steps.push(typeLine("RUN"));
   return steps;
 }
 

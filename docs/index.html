@@ -92,6 +92,7 @@
     <link rel="modulepreload" href="js/layout.js" />
     <link rel="modulepreload" href="js/lcd.js" />
     <link rel="modulepreload" href="js/loader.js" />
+    <link rel="modulepreload" href="js/package.js" />
     <link rel="modulepreload" href="js/qr.js" />
     <link rel="modulepreload" href="js/recorder.js" />
     <link rel="modulepreload" href="js/screen.js" />
@@ -140,7 +141,7 @@
     </svg>
     <header id="bar">
       <span class="title">PokeComE500<small>Web</small></span>
-      <button id="btnProgram" title="プログラムを読み込む（BAS・BIN）" data-en-title="Load a program (BAS, BIN)">
+      <button id="btnProgram" title="プログラムを読み込む（BAS・BIN・E500）" data-en-title="Load a program (BAS, BIN, E500)">
         📂<span class="wide"> LOAD</span>
       </button>
       <button
@@ -255,10 +256,10 @@
         </div>
         <p>
           <label
-            ><span lang="ja">ファイル（.BAS ・ .BIN）</span><span lang="en">File (.BAS or .BIN)</span><br /><input
+            ><span lang="ja">ファイル（.BAS ・ .BIN ・ .E500）</span><span lang="en">File (.BAS, .BIN or .E500)</span><br /><input
               type="file"
               id="progFile"
-              accept=".bas,.BAS,.bin,.BIN,.txt"
+              accept=".bas,.BAS,.bin,.BIN,.txt,.e500,.E500"
           /></label>
         </p>
         <p>

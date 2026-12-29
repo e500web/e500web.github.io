@@ -152,6 +152,7 @@ Clear "Run it after loading" to load without running. On a PC you can also drop 
 - **A text BAS** is read with the machine's own `LOAD` (which runs fast meanwhile). Lines without a line number are skipped, and you are told how many (a file with more such lines than numbered ones, or a web page, is not loaded). If the machine refuses a line, such as one that is too long, loading stops and tells you its number.
 - **A BAS saved by the machine (tokenized)** goes straight into RAM.
 - **A BIN** is a file with the SAVE M header. If it loads outside the machine-code area, that area is reserved first.
+- **An E500** is the machine-code area and the BASIC program, saved with "Save state" in the PC version (Windows, Ubuntu) of the emulator. It replaces the BASIC program, widens the machine-code area if it is smaller than when saved, then writes the machine code. To run it, `RUN` is typed when it has BASIC, otherwise `CALL` as for a BIN.
 
 The address to CALL a BIN at comes from, in this order: `call` in the URL, the run address in the header of the file, a `CALL &H...` in the BASIC program in RAM, the start of the BIN.
 
