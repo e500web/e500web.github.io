@@ -46,6 +46,7 @@ Scan this QR code to open it on a phone.
 - [Using your own ROM](#using-your-own-rom), [What works without a ROM](#what-works-without-a-rom), [Evidence that Sharp's ROM is not used](#evidence-that-sharps-rom-is-not-used)
 - [Saving, resetting, starting afresh](#saving-resetting-starting-afresh)
 - [What is where](#what-is-where), [Building and testing](#building-and-testing), [License](#license)
+- [Changelog](CHANGELOG_en.md)
 
 ## Getting started
 
