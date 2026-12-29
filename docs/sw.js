@@ -57,8 +57,8 @@ const Files = {
   "js/lang.js": "sha256-D3buM4EAibr+AtULCTDucPS2L9PSrxlw2qDSX9UGuTM=",
   "js/layout.js": "sha256-p0k5gguhljgvMW3XdbNVW1v6VtoZQ2mFNEXXpLjlIbk=",
   "js/lcd.js": "sha256-0Sm2YgwG18t/HN96ZTQIw5csSdhAq3NCWricfEkOyAE=",
-  "js/loader.js": "sha256-fwlzYAtZE7sWrT6ktLa1jmgH3HR8lmhXhVXA38OujoE=",
-  "js/package.js": "sha256-Sbu4wEG29vpAG7IwJ/37K9EGbryLTkkSm/VQPpVgJD4=",
+  "js/loader.js": "sha256-12ys96BwrCQN4DsyOmZOz98YnUnjs1QrD289D/9BSsc=",
+  "js/package.js": "sha256-aD3y34r4wteu9HVkvrIJC77RHyIBcvYzHo5wYemhTKQ=",
   "js/qr.js": "sha256-cofOLPPDGqkyFekQqBbzImpwIYG/ybVtDKn0wwXreF8=",
   "js/recorder.js": "sha256-hX9UnzoQ7SY97YvptGicZBa4rngJ7udNwrKv1gCwn4k=",
   "js/screen.js": "sha256-0OqjopazUsK5V0skLqyiPjnJNpMzC8B5Wioh6Q092xw=",
@@ -92,7 +92,7 @@ const Files = {
   "manifest_en.webmanifest": "sha256-7Odk1VU5fOUDZewLn8nDyQWFU21ulopvKBMOflWJiYg=",
   "samples/HELLO.BAS": "sha256-gwgKiJTj96JLp5lyqq386rML/XOJM7hqAsidPlr0+Cs=",
 };
-const Version = "4912d13b03bb";
+const Version = "e446e04916a9";
 // ---- ここまで ----
 
 /** この版のファイルを入れる所。同じサイト（origin）にほかのページがあっても混ざらないように、場所も名前に入れる。 */

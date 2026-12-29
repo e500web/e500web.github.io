@@ -34,7 +34,7 @@ import { CpuHz, RegP, hex5 } from "./core.js";
 import { LentName } from "./disk.js";
 import { Codes } from "./keyboard.js";
 import { tr } from "./lang.js";
-import { isPackageName, parsePackage } from "./package.js";
+import { isPackage, parsePackage } from "./package.js";
 
 // ---- 本体の状態 --------------------------------------------------------------------------------
 /**
@@ -74,7 +74,7 @@ export function plan(name, bytes, { run = true, call = null, reserve = null } = 
   const header = readHeader(bytes);
   steps.push(stopMachineCode(), waitIdle(), breakProgram(), toRun(), checkBasic());
   if (reserve !== null) steps.push(...reserveSteps(reserve), breakProgram(), toRun());
-  if (isPackageName(name)) steps.push(...packageSteps(name, bytes, run, call));
+  if (isPackage(name, bytes)) steps.push(...packageSteps(name, bytes, run, call));
   else if (header) steps.push(...binSteps(name, bytes, header, run, call));
   else if (name.toLowerCase().endsWith(".bin"))
     throw new Error(
@@ -90,7 +90,8 @@ export function plan(name, bytes, { run = true, call = null, reserve = null } = 
 
 /**
  * .e500（機械語エリアと BASIC のプログラム）を読み込む手順。Windows 版の ProgramLoader.LoadPackage と同じく聞かずに読み込む：
- * BASIC は今のプログラムと置き換え（入っていなければそのまま）、機械語エリアが保存したときより小さければ広げ、機械語を書く。
+ * 機械語エリアが保存したときより小さければ広げ、BASIC は今のプログラムと置き換え（入っていなければそのまま）、
+ * エリアを 0 にしてから機械語を書く。
  * run なら、BASIC があれば RUN、なければ BIN と同じく CALL を打つ。
  * @param {string} name ファイルの名前（知らせる文に使う）。
  * @param {Uint8Array} bytes ファイルの中身。
@@ -103,16 +104,35 @@ function packageSteps(name, bytes, run, call) {
   const p = parsePackage(bytes);
   const steps = [];
   const basic = p.basic.length > 0;
-  if (basic) steps.push(...savedBasicSteps(name, p.basic, false));
+  // BASIC は確保のあとで入れる（先に入れると、確保して BASIC に戻るときに ARUN で、機械語を書く前に動き出す）。
   if (p.areaSize > 0)
     steps.push(
-      ...reserveSteps(ctx => (machineCodeArea(ctx.core)?.size >= p.areaSize ? null : p.areaSize)),
-      breakProgram(), // 確保すると ROM が起動し直し、プログラムに ARUN があれば動き出す
+      ...reserveSteps(ctx => {
+        const area = machineCodeArea(ctx.core);
+        if (area?.size >= p.areaSize) return null;
+        // あとで入れるプログラムが今のより長ければ、その分も空けておく。
+        // RAM が読めないとき（free < 0）は、reserveSteps が「読めません」と断る。
+        const longer = basic ? Math.max(0, p.basic.length - (savedBasic(ctx.core)?.length ?? 0)) : 0,
+          free = freeBytes(ctx.core);
+        if (area && free >= 0 && longer > 0) requireRoom(p.areaSize, largest(area.size, free - longer));
+        return p.areaSize;
+      }),
+      breakProgram(), // 確保すると ROM が起動し直し、前のプログラムに ARUN があれば動き出す
       toRun(),
     );
+  if (basic) steps.push(...savedBasicSteps(name, p.basic, false));
+  // エリアを全部 0 にしてから機械語を書く（省いてある終わりの 00h で、前のプログラムが残したバイトを消す）。
+  if (p.areaSize > 0)
+    steps.push({
+      label: "機械語エリアを 0 にする",
+      step(ctx) {
+        ctx.core.write(p.areaStart, new Uint8Array(p.areaSize));
+        return true;
+      },
+    });
   if (p.code.length > 0) {
     const bin = withHeader(p.areaStart, p.code);
-    steps.push(...binSteps(name, bin, readHeader(bin), run && !basic, call));
+    steps.push(...binSteps(name, bin, readHeader(bin), run && !basic, call, !basic));
   }
   if (basic && run) steps.push(typeLine("RUN"));
   return steps;
@@ -714,9 +734,10 @@ function chooseEntry(core, header, call) {
  * @param {{start: number, length: number, exec: number | null}} header readHeader() の戻り値。
  * @param {boolean} run 書き込んだあと CALL するか。
  * @param {number | null} call CALL する番地（null なら chooseEntry で決める）。
+ * @param {boolean} [hint=true] run でないとき、知らせる文に CALL する番地を書くか（BASIC から動かす .e500 では書かない）。
  * @returns {object[]} 手順の並び。手順の中で、内蔵 RAM にも RAM カードにも入らない範囲なら例外にする。
  */
-function binSteps(name, bytes, header, run, call) {
+function binSteps(name, bytes, header, run, call, hint = true) {
   const steps = [];
   const payload = bytes.subarray(HeaderLength);
   let entry = null,
@@ -779,7 +800,7 @@ function binSteps(name, bytes, header, run, call) {
             ` CALL &H${hex5(entry.address)} で実行します（${entry.source}）。`,
             ` Running it with CALL &H${hex5(entry.address)} (${entry.source}).`,
           );
-        else
+        else if (hint)
           message += tr(
             ` 実行は CALL &H${hex5(entry.address)}（${entry.source}）。`,
             ` To run it: CALL &H${hex5(entry.address)} (${entry.source}).`,

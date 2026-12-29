@@ -582,6 +582,16 @@ if (hasGames) {
   );
   // RUN のあとで動いた：プログラムが、書いた機械語のバイトを読んで BFBF0 に写している。
   check(m2.core.dump(0xbfbf0, 1)[0] === 0x2a, ".e500 RUNs its program after the code is written");
+  // BASIC から動かすので、CALL の番地は知らせない。
+  check(!m2.notes.some(n => n.includes("CALL")), `.e500 with BASIC does not tell a CALL: ${m2.notes.join(" / ")}`);
+  // 今の大きさのエリアにもう一度読み込むと、省いてある終わりの 00h で、そこにあったバイトが消える。
+  m2.core.write(0xbfb00, new Uint8Array(0x100).fill(0xff));
+  m2.notes.length = 0;
+  runPlan(m2, plan("P.E500", makePackage(0x100, code, basic), { run: false }));
+  check(
+    !failed(m2) && same(m2.core.dump(0xbfb00, 0x100), Uint8Array.from({ length: 0x100 }, (_, i) => code[i] ?? 0)),
+    `.e500 clears what an older program left in the area: ${m2.notes.join(" / ")}`,
+  );
   // 機械語だけ：BIN と同じく CALL する（9A は RETF）。
   m2.notes.length = 0;
   runPlan(m2, plan("C.E500", makePackage(0x200, code, new Uint8Array())));
@@ -590,6 +600,10 @@ if (hasGames) {
       && m2.notes.some(n => n.includes("CALL &HBFA00")),
     `.e500 with machine code only is CALLed: ${m2.notes.join(" / ")}`,
   );
+  // 名前に .e500 がない URL（短い URL など）でも、先頭の印で .e500 と分かる。
+  m2.notes.length = 0;
+  runPlan(m2, plan("PROGRAM", makePackage(0x200, code, new Uint8Array()), { run: false }));
+  check(!failed(m2) && m2.notes.some(n => n.includes("BFA00")), `.e500 without its name loads: ${m2.notes.join(" / ")}`);
   m2.core.dispose();
   for (const [what, bytes] of [
     ["a cut .e500", makePackage(0x100, code, basic).slice(0, -1)],
