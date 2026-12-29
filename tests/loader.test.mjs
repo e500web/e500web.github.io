@@ -5,7 +5,7 @@ import createE500 from "../docs/e500core.js";
 import { CpuHz } from "../docs/js/core.js";
 import { KeyInput, Codes } from "../docs/js/keyboard.js";
 import { plan, planRerun, planReserve, Runner, modeOf } from "../docs/js/loader.js";
-import { machineCodeArea, savedBasic, unreadableProgram } from "../docs/js/basicram.js";
+import { freeBytes, largest, machineCodeArea, savedBasic, unreadableProgram } from "../docs/js/basicram.js";
 import { put3, readHeader, savedMemory } from "../docs/js/bin.js";
 import { basicText, restoreTargets } from "../docs/js/basictext.js";
 import { Disk } from "../docs/js/disk.js";
@@ -618,6 +618,53 @@ if (hasGames) {
     }
     check(refused, `${what} is refused`);
   }
+  // 1 行目が「E500 …」のテキストの BAS は、.e500 と取り違えない（行番号のない行として省く）。
+  let titled = "";
+  try {
+    titled = `${plan("GAME.BAS", new TextEncoder().encode("E500 GAME\r\n10 PRINT 1\r\n")).length} steps`;
+  } catch (e) {
+    titled = e.message;
+  }
+  check(/steps$/.test(titled), `a text BAS whose first line is "E500 ..." loads as BASIC: ${titled}`);
+
+  /**
+   * テキストの BAS を本体に読み込ませて、保存した形を取り出す。
+   * @param {string} source テキストの BAS。
+   * @returns {Uint8Array}
+   */
+  const saved = source => {
+    const m = machine();
+    runPlan(m, plan("S.BAS", new TextEncoder().encode(source), { run: false }));
+    const bytes = savedBasic(m.core);
+    m.core.dispose();
+    return bytes;
+  };
+  // ARUN の付いた BASIC は、エリアを確保したあとで入れるので、確保で起動し直しても動き出さない。
+  // 動けば B0000（空きの中）の 55h を 0 にする。内蔵の本体は確保で起動し直さないので、ROM を渡したときに確かめられる。
+  // 起動したての ROM は、初めて BASIC に入るときに RAM を整えるので、何か読み込んでから印を置く。
+  const m4 = machine();
+  runPlan(m4, plan("E.BAS", new TextEncoder().encode("10 END\n"), { run: false }));
+  m4.core.write(0xb0000, Uint8Array.of(0x55));
+  runPlan(m4, plan("A.E500", makePackage(0x100, code, saved("10 ARUN:POKE &HB0000,0\n")), { run: false }));
+  m4.sec(2);
+  check(
+    !failed(m4) && machineCodeArea(m4.core)?.size === 0x100 && m4.core.dump(0xb0000, 1)[0] === 0x55,
+    `.e500 with ARUN does not run before its code is written: ${m4.notes.join(" / ")}`,
+  );
+  m4.core.dispose();
+  // エリアだけなら入るが、長くなる BASIC と合わせると入らないときは、何も変えずに断る（今のプログラムは残る）。
+  const long = saved(Array.from({ length: 100 }, (_, i) => `${i + 10} REM ${"X".repeat(60)}\n`).join("")),
+    m5 = machine();
+  runPlan(m5, plan("E.BAS", new TextEncoder().encode("10 END\n"), { run: false }));
+  const before = savedBasic(m5.core),
+    most = largest(0, freeBytes(m5.core));
+  m5.notes.length = 0;
+  runPlan(m5, plan("L.E500", makePackage(most, code, long), { run: false }));
+  check(
+    failed(m5) && same(savedBasic(m5.core), before) && !machineCodeArea(m5.core)?.size,
+    `.e500 too large with its BASIC is refused before anything changes: ${m5.notes.join(" / ")}`,
+  );
+  m5.core.dispose();
   // Windows 版のスモークテストが書いた .e500 があれば、それも読む。
   const desktop = new URL("../../Emulator/tests/output/package.e500", import.meta.url);
   if (existsSync(desktop)) {

@@ -58,7 +58,7 @@ const Files = {
   "js/layout.js": "sha256-p0k5gguhljgvMW3XdbNVW1v6VtoZQ2mFNEXXpLjlIbk=",
   "js/lcd.js": "sha256-0Sm2YgwG18t/HN96ZTQIw5csSdhAq3NCWricfEkOyAE=",
   "js/loader.js": "sha256-12ys96BwrCQN4DsyOmZOz98YnUnjs1QrD289D/9BSsc=",
-  "js/package.js": "sha256-aD3y34r4wteu9HVkvrIJC77RHyIBcvYzHo5wYemhTKQ=",
+  "js/package.js": "sha256-IbjbE1/hx/VWQ4k3VHtAZ9r4/rvw6SrNxgZWmWgaixU=",
   "js/qr.js": "sha256-cofOLPPDGqkyFekQqBbzImpwIYG/ybVtDKn0wwXreF8=",
   "js/recorder.js": "sha256-hX9UnzoQ7SY97YvptGicZBa4rngJ7udNwrKv1gCwn4k=",
   "js/screen.js": "sha256-0OqjopazUsK5V0skLqyiPjnJNpMzC8B5Wioh6Q092xw=",
@@ -92,7 +92,7 @@ const Files = {
   "manifest_en.webmanifest": "sha256-7Odk1VU5fOUDZewLn8nDyQWFU21ulopvKBMOflWJiYg=",
   "samples/HELLO.BAS": "sha256-gwgKiJTj96JLp5lyqq386rML/XOJM7hqAsidPlr0+Cs=",
 };
-const Version = "e446e04916a9";
+const Version = "a57a1f7362dd";
 // ---- ここまで ----
 
 /** この版のファイルを入れる所。同じサイト（origin）にほかのページがあっても混ざらないように、場所も名前に入れる。 */

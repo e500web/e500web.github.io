@@ -20,14 +20,14 @@ const Header = 15;
 const MostArea = AreaTop - 0x80000;
 
 /**
- * .e500 のファイルか：名前が .e500 か、先頭に "E500" の印がある（URL の名前に .e500 がないとき）。
- * テキストの BAS は行番号の数字で、本体が保存した BAS と BIN は FFh で始まるので、印と取り違えない。
+ * .e500 のファイルか：名前が .e500 か、先頭に "E500" の印と 6 バイト目の 00h がある（URL の名前に .e500 がないとき）。
+ * 1 行目が「E500 …」のテキストの BAS もあるが、テキストに 00h はなく、本体が保存した BAS と BIN は FFh で始まるので、取り違えない。
  * @param {string} name ファイルの名前。
  * @param {Uint8Array} bytes ファイルの中身。
  * @returns {boolean}
  */
 export const isPackage = (name, bytes) =>
-  /\.e500$/i.test(name) || String.fromCharCode(...bytes.subarray(0, 4)) === "E500";
+  /\.e500$/i.test(name) || (String.fromCharCode(...bytes.subarray(0, 4)) === "E500" && bytes[5] === 0);
 
 /**
  * .e500 ファイルを読む。
