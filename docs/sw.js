@@ -10,8 +10,8 @@
 const Files = {
   "css/style.css": "sha256-BQ4YpIymMmWebMydlHlxEV9jlUMK1SN631yJ3TAnxBI=",
   "e500core.js": "sha256-RkGHxDBVA3YHdWKMD/QxApTBY4U0cxleCprRsuK8cAo=",
-  "e500core.wasm": "sha256-HPo4/YrK98dPpsk5OenUPVaW+Bh/aZBcjHMnnEzrC1k=",
-  "index.html": "sha256-wwEdwg+51jLoR9+k/y9gLAlBs6L3g9n32VhezntQ2tA=",
+  "e500core.wasm": "sha256-riDE5NrYsOy3h6mukbJoeTbiGK66socXOQWyR9GKYBk=",
+  "index.html": "sha256-R0/hIleSKu6HOaPi57kLvyEw5GRG5LT+rd2WhflT2As=",
   "js/afterimage.js": "sha256-CPXBVoutUT6jHrWmVqQm5vBsUOkfyOM269nxwWtW1fs=",
   "js/app.js": "sha256-W0UTzb0oLCOByYMtJIRXZ+zR7G2xS6YfQTXQGwvmuv4=",
   "js/audio-worklet.js": "sha256-CcVlr4YDnJ1S86QmJHoT2+/k3LQP3ljnimTZBEcb4j4=",
@@ -53,7 +53,7 @@ const Files = {
   "js/core.js": "sha256-UejEiBFJDCLVF6bTA6paRI21YAumZYPLcVh6vxwaEjY=",
   "js/disk.js": "sha256-uYR4yOynBdovxu9+HKt2c2oJRh9B/a3DX7sn2iV7fjA=",
   "js/gamepad.js": "sha256-PGKgP6/imnzx6Crd3LAx/9sWHqFuf5WlOZ283inuvUw=",
-  "js/keyboard.js": "sha256-A0Zd96yEt4jT1FR8cHm2SYKI6jOSF+wQfN3DhJLxpZA=",
+  "js/keyboard.js": "sha256-FUshXQBhxX3c5MxIGSJI0hDsuDsIbgllR5jgq4wbyxY=",
   "js/lang.js": "sha256-D3buM4EAibr+AtULCTDucPS2L9PSrxlw2qDSX9UGuTM=",
   "js/layout.js": "sha256-p0k5gguhljgvMW3XdbNVW1v6VtoZQ2mFNEXXpLjlIbk=",
   "js/lcd.js": "sha256-0Sm2YgwG18t/HN96ZTQIw5csSdhAq3NCWricfEkOyAE=",
@@ -64,7 +64,7 @@ const Files = {
   "js/screen.js": "sha256-0OqjopazUsK5V0skLqyiPjnJNpMzC8B5Wioh6Q092xw=",
   "js/share.js": "sha256-INweDnzkcmCm0DcAofoRSvvBBiAAYTZ6uhGDGPgmVKw=",
   "js/store.js": "sha256-Q5SR/ZJU+RVwZSR9HDaqcDjrIvXIao7jG0csYK5aJPI=",
-  "js/ui/controls.js": "sha256-nUPnBALfNLTDhccywBG3Hz9D0DlXGDxxvceu4CDmDGI=",
+  "js/ui/controls.js": "sha256-DppdW/7hjnrGH2QrLqdAAEkS6r9kKkGG/4vynazXDPo=",
   "js/ui/diskwindow.js": "sha256-5+IfoFrUuCJ3jlqqWiumcfZAChUxAdKosgODk8BzFVg=",
   "js/ui/dom.js": "sha256-Tz0xDX/r26FPv2IUzpWBMYsuTZrt8rx5io8IEovuAbI=",
   "js/ui/fields.js": "sha256-qje4hGM3MSEqA4Q/Fxj1jo/89yDrPmxRofXJqzGCk0Q=",
@@ -92,7 +92,7 @@ const Files = {
   "manifest_en.webmanifest": "sha256-7Odk1VU5fOUDZewLn8nDyQWFU21ulopvKBMOflWJiYg=",
   "samples/HELLO.BAS": "sha256-gwgKiJTj96JLp5lyqq386rML/XOJM7hqAsidPlr0+Cs=",
 };
-const Version = "a57a1f7362dd";
+const Version = "4cbb297b1154";
 // ---- ここまで ----
 
 /** この版のファイルを入れる所。同じサイト（origin）にほかのページがあっても混ざらないように、場所も名前に入れる。 */

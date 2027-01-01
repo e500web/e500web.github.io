@@ -121,6 +121,10 @@ export class KeyInput {
     /** @type {({code: number, down: boolean, cycles: number} | {newLine: true, cycles: 0})[]} newLine：前の行の処理を待つ */
     this.queue = [];
     this.held = new Set(); // 画面で押した SHIFT・CTRL（次のキーまで押したまま）
+    // 画面の SHIFT・CTRL を押している指は、ゲームの操作なら（押したときにほかのキーを押したまま、押している間に
+    // ほかのキーを送った、長く押した）離すと上がる。短く押しただけなら、文字を打つために次のキーまで押したまま。
+    this.pressing = -1; // 指やボタンで今押している画面の SHIFT・CTRL（なければ -1）
+    this.pressingWithKey = false; // pressing を押したときにほかのキーを押したままだったか、押している間にほかのキーを送ったか
     this.holding = new Map(); // 元 → {code, modifier}
     this.wait = 0;
     this.overrun = 0;
@@ -175,11 +179,15 @@ export class KeyInput {
     this.next();
   }
   /**
-   * 画面で押したままにした SHIFT・CTRL を離す（ほかのキーを押し終えたあと）。
+   * 画面で押したままにした SHIFT・CTRL を離す（ほかのキーを押し終えたあと）。指で押している最中のものは残す。
    * 離す操作を待ち行列に足し、show で離したことを知らせる。
    */
   releaseHeld() {
     for (const modifier of [...this.held]) {
+      if (modifier === this.pressing) {
+        this.pressingWithKey = true;
+        continue;
+      }
       this.enqueue(modifier, false, ModifierCycles);
       this.held.delete(modifier);
       this.show(NameOf(modifier), false);
@@ -196,7 +204,7 @@ export class KeyInput {
     this.enqueue(modifier, false, ShiftTailCycles);
   }
   /**
-   * 画面の SHIFT・CTRL：次のキーまで押したままにする（もう一度押すと離す）。
+   * 画面の SHIFT・CTRL：次のキーまで押したままにする（もう一度押すと離す。指を離したときは modifierUp）。
    * @param {string} name "SHIFT" か "CTRL"。
    */
   toggleModifier(name) {
@@ -204,9 +212,27 @@ export class KeyInput {
     const down = !this.held.has(code);
     if (down) this.held.add(code);
     else this.held.delete(code);
+    this.pressing = down ? code : -1;
+    this.pressingWithKey = this.holding.size > 0;
     this.enqueue(code, down, down ? ShiftLeadCycles : ModifierCycles);
     this.next();
     this.show(name, down);
+  }
+  /**
+   * 画面の SHIFT・CTRL から指を離したとき：ゲームの操作として押していたなら離す。
+   * 短く押しただけなら、次のキーまで押したままにする（toggleModifier）。
+   * @param {string} name "SHIFT" か "CTRL"。
+   * @param {boolean} longPress 長く押していたか。
+   */
+  modifierUp(name, longPress) {
+    const code = Codes[name];
+    if (this.pressing !== code) return;
+    this.pressing = -1;
+    if (!this.held.has(code) || !(this.pressingWithKey || longPress)) return;
+    this.held.delete(code);
+    this.enqueue(code, false, ModifierCycles);
+    this.next();
+    this.show(name, false);
   }
   /**
    * 前のキーの時間が過ぎていれば、待ち行列の次の操作を本体へ送る。
@@ -277,6 +303,7 @@ export class KeyInput {
     this.holding.clear();
     this.getCore()?.release();
     this.held.clear();
+    this.pressing = -1;
     this.queue = [];
     this.wait = 0;
     this.overrun = 0;

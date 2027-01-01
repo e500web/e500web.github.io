@@ -18,6 +18,10 @@ import { unlockSound } from "./volume.js";
 /** 画面だけの表示で、ダブルタップを見分けるための前のタップ。 */
 let lastTap = { t: 0, x: 0, y: 0 };
 const canvas = $("lcd");
+/** 画面の SHIFT・CTRL をこれより長く押したら、指を離したときに離す（ミリ秒）。 */
+const LongPressMs = 400;
+/** ポインターごとの、押している画面の SHIFT・CTRL と押した時刻（pointerId → {id, at}）。 */
+const modifierPointers = new Map();
 
 canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
@@ -46,6 +50,7 @@ canvas.addEventListener("pointerdown", e => {
   }
   if (key.id === "SHIFT" || key.id === "CTRL") {
     input.toggleModifier(key.id);
+    modifierPointers.set(e.pointerId, { id: key.id, at: e.timeStamp });
     return;
   }
   input.hold("p" + e.pointerId, Codes[key.id]);
@@ -55,7 +60,13 @@ canvas.addEventListener("pointerdown", e => {
  * ポインターを離したとき：そのポインターで押していた本体のキーを離す。
  * @param {PointerEvent} e
  */
-const release = e => input.unhold("p" + e.pointerId);
+const release = e => {
+  input.unhold("p" + e.pointerId);
+  const modifier = modifierPointers.get(e.pointerId);
+  if (!modifier) return;
+  modifierPointers.delete(e.pointerId);
+  input.modifierUp(modifier.id, e.timeStamp - modifier.at >= LongPressMs);
+};
 
 canvas.addEventListener("pointerup", e => {
   unlockSound(); // タッチでは、離したときに初めて利用者の操作とみなされ、音を出せる
@@ -90,10 +101,28 @@ const typingElsewhere = () => {
  */
 const keySource = e => e.code || e.key.toLowerCase();
 
+/**
+ * PC の Shift だけで本体の SHIFT を押したままにしているか。
+ * @returns {boolean}
+ */
+const pcShiftHeld = () => input.holding.has("ShiftLeft") || input.holding.has("ShiftRight");
+
+/** PC の Shift だけで押したままにしている本体の SHIFT を離す（文字や貼り付けの前）。 */
+const releasePcShift = () => {
+  if (!pcShiftHeld()) return;
+  input.unhold("ShiftLeft");
+  input.unhold("ShiftRight");
+};
+
 window.addEventListener("keydown", e => {
   if (typingElsewhere() || e.altKey || e.metaKey) return;
   unlockSound();
   if (e.ctrlKey && (e.key === "v" || e.key === "V")) return; // 貼り付けは paste で受ける
+  // PC の Shift だけでも本体の SHIFT を押したままにする（ボタンとして読むゲームのため）。文字を打てば先に離す。
+  if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+    if (!e.ctrlKey && !e.repeat) input.hold(e.code, Codes.SHIFT);
+    return;
+  }
   if (e.ctrlKey && /^Key[A-Z]$/.test(e.code)) {
     e.preventDefault();
     if (!e.repeat) input.hold(keySource(e), Codes[e.code[3]], Codes.CTRL);
@@ -106,13 +135,14 @@ window.addEventListener("keydown", e => {
     if (e.repeat) return;
     let { modifier } = bound;
     if (modifier < 0 && e.ctrlKey) modifier = Codes.CTRL;
-    else if (modifier < 0 && e.shiftKey) modifier = Codes.SHIFT;
+    else if (modifier < 0 && e.shiftKey && !pcShiftHeld()) modifier = Codes.SHIFT;
     input.hold(keySource(e), bound.code, modifier);
     return;
   }
   if (e.key.length === 1 && !e.ctrlKey) {
     e.preventDefault();
     if (e.repeat) return;
+    releasePcShift(); // 文字が SHIFT の有無を表している（Shift＋Q は Q で、本体の SHIFT＋Q の ! ではない）
     const key = characterKey(e.key);
     if (key) input.hold(keySource(e), key.code, key.modifier);
     else
@@ -136,6 +166,7 @@ window.addEventListener("paste", e => {
   const text = e.clipboardData?.getData("text");
   if (!text) return;
   e.preventDefault();
+  releasePcShift();
   const { queued, skipped } = input.paste(text.slice(0, MaxPaste));
   let skippedNote = skipped
     ? tr(` 打てない ${skipped}文字は省きました。`, ` Left out ${skipped} that cannot be typed.`)

@@ -101,7 +101,7 @@ Press the keys on the screen or type on the PC keyboard. Letters and digits are 
 | Ctrl+letter | CTRL+letter |
 | Ctrl+V | Types the text on the clipboard |
 
-SHIFT and CTRL on the screen stay down until the next key.
+A short press on SHIFT or CTRL on the screen keeps it down until the next key. After a long press, or when another key is pressed while it is held, it comes up when you let go. The PC's Shift on its own holds the machine's SHIFT while it is down (for games that use SHIFT as a button).
 
 Ctrl+V waits for the machine to finish each line before it sends the next one. For a long program, pasting it into "LOAD" is faster.
 

@@ -616,5 +616,53 @@ const first = core.basic.program.first,
 core.write(at, Uint8Array.from([offset >> 16, offset & 0xff, (offset >> 8) & 0xff]));
 check("書き換えた形の ON の飛び先を読み飛ばす", trimmed(direct("GOTO 10")), ["B"]);
 
+// 速いタイマーは SCR のビット 1（MTS）が 1 なら 1/64 秒、0 なら 4 ms（音楽を速いタイマーで鳴らすゲームが使う）
+{
+  const { m } = core.basic,
+    [ImImr, ImIsr, ImScr] = [0xfb, 0xfc, 0xfd],
+    saved = [ImImr, ImScr].map(a => m.i8(a)),
+    fired = (scr, cycles) => {
+      m.wi8(ImImr, 0); // 割り込みに取られないようにする
+      m.wi8(ImScr, scr);
+      m.wi8(ImIsr, 0);
+      const before = core.cycles;
+      while (core.cycles - before < cycles) core.run(64);
+      return (m.i8(ImIsr) & 1) === 1;
+    };
+  check(
+    "速いタイマー：SCR ビット 1 が 0 なら 4 ms で、1 なら 1/64 秒で立つ",
+    [fired(0, CpuHz / 250 + 300), fired(2, CpuHz / 250 + 300), fired(2, CpuHz / 64 + 300)],
+    [true, false, true],
+  );
+  m.wi8(ImImr, saved[0]);
+  m.wi8(ImScr, saved[1]);
+}
+
+// 画面の SHIFT は、短く押しただけなら次のキーまで押したまま。長く押したか、押している間にほかのキーを
+// 押したら、指を離すと離す（ゲームで SHIFT をボタンとして使うため）
+{
+  const sent = [],
+    keys = new KeyInput(() => ({ key: (code, down) => sent.push([code, down]), release() {} })),
+    shiftHeld = () => keys.held.has(Codes.SHIFT);
+  keys.toggleModifier("SHIFT");
+  keys.modifierUp("SHIFT", false);
+  const short = shiftHeld();
+  keys.clear();
+  keys.toggleModifier("SHIFT");
+  keys.modifierUp("SHIFT", true);
+  const long = shiftHeld();
+  keys.clear();
+  keys.toggleModifier("SHIFT");
+  keys.hold("p2", Codes.A);
+  keys.unhold("p2");
+  const during = shiftHeld();
+  keys.modifierUp("SHIFT", false);
+  check(
+    "画面の SHIFT：短く押す／長く押す／押している間に A を押した、ときの指を離したあと",
+    [short, long, during, shiftHeld(), keys.queue.at(-1)?.code === Codes.SHIFT && keys.queue.at(-1)?.down],
+    [true, false, true, false, false],
+  );
+}
+
 console.log(failed ? "FAILED" : "all passed");
 process.exit(failed ? 1 : 0);

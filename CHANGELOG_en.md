@@ -4,6 +4,17 @@
 
 The site (<https://e500web.github.io/>) updates as soon as a change goes in. There are no version numbers; changes are grouped by date. "Without a ROM" means running without a genuine ROM.
 
+## 2027-01-02
+
+### Changed
+
+- The PC's Shift on its own holds the machine's SHIFT while it is down, so games can use SHIFT as a button. Typing is unchanged.
+- SHIFT and CTRL on the screen come up when you let go after a long press, or when another key was pressed while they were held. A short press still keeps them down until the next key.
+
+### Fixed
+
+- Music in games that set the fast timer to 4 ms played four times too slow.
+
 ## 2026-12-30
 
 ### Added
